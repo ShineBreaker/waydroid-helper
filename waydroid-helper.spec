@@ -47,8 +47,10 @@ Requires:       python3-PyYAML
 Requires:       python3-yaml
 %endif
 Requires:       android-tools
+Requires:       polkit
 
 Recommends:     bindfs
+Recommends:     cage
 
 %description
 Waydroid Helper is a graphical user interface application that provides
@@ -66,8 +68,9 @@ including Magisk, ARM translation, and various Google services alternatives.
 
 %install
 %meson_install
+%find_lang %{name}
 
-%files
+%files -f %{name}.lang
 %license COPYING
 %doc README.md
 
@@ -89,12 +92,6 @@ including Magisk, ARM translation, and various Google services alternatives.
 
 # Polkit policy
 %{_datadir}/polkit-1/actions/com.jaoushingan.WaydroidHelper.policy
-
-# Localization
-%{_datadir}/locale/zh_CN/LC_MESSAGES/waydroid-helper.mo
-%{_datadir}/locale/de/LC_MESSAGES/waydroid-helper.mo
-%{_datadir}/locale/ru/LC_MESSAGES/waydroid-helper.mo
-%{_datadir}/locale/zh_TW/LC_MESSAGES/waydroid-helper.mo
 
 # D-Bus configuration
 %{_datadir}/dbus-1/system.d/id.waydro.Mount.conf

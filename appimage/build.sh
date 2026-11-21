@@ -24,7 +24,12 @@ trap 'handle_error $LINENO' ERR
 # Build the project
 log "Building project..."
 cd "$project_root"
-meson setup -Dbuild_appimage=true --prefix /usr "$build_dir" || { log "Meson setup failed"; exit 1; }
+# 允许在已有构建目录上重复执行
+if [ -d "$build_dir" ]; then
+    meson setup --wipe -Dbuild_appimage=true --prefix /usr "$build_dir" || { log "Meson setup failed"; exit 1; }
+else
+    meson setup -Dbuild_appimage=true --prefix /usr "$build_dir" || { log "Meson setup failed"; exit 1; }
+fi
 DESTDIR="$appdir" ninja install -C "$build_dir" || { log "Ninja install failed"; exit 1; }
 
 # Build and install adb from nmeum/android-tools

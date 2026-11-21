@@ -36,8 +36,9 @@ Depends: ${misc:Depends},
          python3-pywayland,
          python3-yaml,
          python3-dbus,
-         adb
-Suggests: bindfs
+         adb,
+         policykit-1
+Suggests: bindfs, cage
 Description: GUI helper for Waydroid configuration and extensions
  Waydroid Helper is a graphical user interface application that provides
  a user-friendly way to configure Waydroid and install extensions,

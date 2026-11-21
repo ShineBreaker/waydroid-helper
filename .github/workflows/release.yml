@@ -96,5 +96,5 @@ jobs:
 
       - name: Upload dists to GitHub Release
         run: |
-          gh release upload "$RELEASE_TAG" AppDir/dist/**/* \
+          gh release upload "$RELEASE_TAG" AppDir/dist/*/* \
             --repo "${{ github.repository }}"
