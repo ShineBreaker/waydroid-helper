@@ -7,6 +7,8 @@
 import dis
 from gettext import gettext as _
 import multiprocessing
+import os
+import signal
 from typing import cast
 import asyncio
 
@@ -64,8 +66,21 @@ class InstanceDetailPage(NavigationPage):
 
         # 页面显示后开始预加载其他页面
         self.connect("notify::root", self._on_page_added_to_window)
+        self.connect("destroy", self._on_destroy)
 
         self.keymapper_proc = None
+        self.cage_job = None
+
+    def _on_destroy(self, widget: Gtk.Widget) -> None:
+        """窗口销毁（含主程序退出）时同步终止残留的 cage 进程组"""
+        job = self.cage_job
+        self.cage_job = None
+        process = getattr(job, "process", None) if job is not None else None
+        if process is not None and process.returncode is None:
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+            except (ProcessLookupError, OSError):
+                pass
 
     def _ensure_pages_created(self):
         """延迟创建页面实例，只在需要时创建"""
@@ -493,10 +508,12 @@ class InstanceDetailPage(NavigationPage):
         elif result == "keymapper_only":
             # 只关闭按键映射器
             self.keymapper_proc.terminate()
+            await self._stop_cage_job()
             logger.debug("Key mapping window close request sent")
         elif result == "stop_session":
             # 关闭按键映射器并停止 waydroid session
             self.keymapper_proc.terminate()
+            await self._stop_cage_job()
             logger.debug("Key mapping window close request sent")
             
             # 停止 waydroid session
@@ -573,6 +590,8 @@ class InstanceDetailPage(NavigationPage):
                     raise RuntimeError(
                         _("Cage exited unexpectly.\n\n{0}").format(str(e))
                     ) from e
+                # 保存句柄，关闭映射窗口时才能带走 cage 及其 waydroid show-full-ui 子进程
+                self.cage_job = handle
 
                 await wait_for_state(
                     self.waydroid._controller.property_model,
@@ -658,10 +677,33 @@ class InstanceDetailPage(NavigationPage):
             error_dialog.set_default_response(Gtk.ResponseType.OK)
             error_dialog.present()
 
+    async def _stop_cage_job(self) -> None:
+        """终止 cage 及其 waydroid show-full-ui 子进程，释放它占用的 Wayland socket"""
+        job = self.cage_job
+        self.cage_job = None
+        process = getattr(job, "process", None) if job is not None else None
+        if process is None or process.returncode is not None:
+            return
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        except OSError:
+            process.terminate()
+        try:
+            await asyncio.wait_for(process.wait(), timeout=3)
+        except asyncio.TimeoutError:
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
+
     def _on_key_mapping_window_closed(self):
         """Callback when key mapping window is closed"""
         logger.debug("Key mapping window closed")
         self.keymapper_proc = None
+        if self.cage_job is not None:
+            asyncio.create_task(self._stop_cage_job())
         self._update_key_mapping_buttons()
 
     def _create_google_play_group(self):

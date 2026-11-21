@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: waydroid-helper\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-24 00:12+0800\n"
+"POT-Creation-Date: 2026-11-21 10:16+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -45,10 +45,10 @@ msgstr ""
 msgid "English"
 msgstr ""
 
-#: waydroid_helper/main.py:146 waydroid_helper/instance_detail_page.py:617
-#: waydroid_helper/instance_detail_page.py:651
-#: waydroid_helper/shared_folder.py:204 waydroid_helper/gsf_retriever.py:215
-#: waydroid_helper/gsf_retriever.py:417 waydroid_helper/scripts_page.py:489
+#: waydroid_helper/main.py:146 waydroid_helper/instance_detail_page.py:624
+#: waydroid_helper/instance_detail_page.py:658
+#: waydroid_helper/shared_folder.py:204 waydroid_helper/gsf_retriever.py:216
+#: waydroid_helper/gsf_retriever.py:418 waydroid_helper/scripts_page.py:491
 msgid "Error"
 msgstr ""
 
@@ -56,8 +56,8 @@ msgstr ""
 msgid "Cannot run as root user!"
 msgstr ""
 
-#: waydroid_helper/main.py:148 waydroid_helper/instance_detail_page.py:621
-#: waydroid_helper/instance_detail_page.py:657
+#: waydroid_helper/main.py:148 waydroid_helper/instance_detail_page.py:628
+#: waydroid_helper/instance_detail_page.py:664
 #: waydroid_helper/shared_folder.py:210
 #: waydroid_helper/available_version_page.py:247
 #: waydroid_helper/available_version_page.py:267
@@ -65,9 +65,9 @@ msgstr ""
 #: waydroid_helper/available_version_page.py:307
 #: waydroid_helper/available_version_page.py:367
 #: waydroid_helper/available_version_page.py:395
-#: waydroid_helper/gsf_retriever.py:359 waydroid_helper/gsf_retriever.py:404
-#: waydroid_helper/gsf_retriever.py:421 waydroid_helper/scripts_page.py:395
-#: waydroid_helper/scripts_page.py:483 waydroid_helper/scripts_page.py:498
+#: waydroid_helper/gsf_retriever.py:360 waydroid_helper/gsf_retriever.py:405
+#: waydroid_helper/gsf_retriever.py:422 waydroid_helper/scripts_page.py:397
+#: waydroid_helper/scripts_page.py:485 waydroid_helper/scripts_page.py:500
 #: waydroid_helper/controller/app/widget_settings_popover.py:135
 #: data/ui/InfoBar.ui:46
 msgid "OK"
@@ -113,113 +113,113 @@ msgstr ""
 msgid "Loading"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:48
-#: waydroid_helper/instance_detail_page.py:210
+#: waydroid_helper/instance_detail_page.py:50
+#: waydroid_helper/instance_detail_page.py:213
 msgid "Instance Details"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:113
+#: waydroid_helper/instance_detail_page.py:116
 msgid "Loading Settings..."
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:118
-#: waydroid_helper/instance_detail_page.py:173
+#: waydroid_helper/instance_detail_page.py:121
+#: waydroid_helper/instance_detail_page.py:176
 #: waydroid_helper/controller/app/widget_settings_popover.py:125
 msgid "Settings"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:130
+#: waydroid_helper/instance_detail_page.py:133
 msgid "Loading Extensions..."
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:135
-#: waydroid_helper/instance_detail_page.py:178
+#: waydroid_helper/instance_detail_page.py:138
+#: waydroid_helper/instance_detail_page.py:181
 msgid "Extensions"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:147
+#: waydroid_helper/instance_detail_page.py:150
 msgid "Loading Scripts..."
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:152
-#: waydroid_helper/instance_detail_page.py:183
+#: waydroid_helper/instance_detail_page.py:155
+#: waydroid_helper/instance_detail_page.py:186
 msgid "Scripts"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:194
+#: waydroid_helper/instance_detail_page.py:197
 msgid "Details"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:247
-#: waydroid_helper/instance_detail_page.py:270
+#: waydroid_helper/instance_detail_page.py:250
+#: waydroid_helper/instance_detail_page.py:273
 msgid "Click to refresh extension list"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:343
+#: waydroid_helper/instance_detail_page.py:346
 msgid "Restart the systemd user service immediately"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:356
+#: waydroid_helper/instance_detail_page.py:359
 msgid "Key Mapper"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:359
+#: waydroid_helper/instance_detail_page.py:362
 msgid "Key Mapping Window"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:361
+#: waydroid_helper/instance_detail_page.py:364
 msgid "Manage key mapping overlay window for game control"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:375
+#: waydroid_helper/instance_detail_page.py:378
 msgid "Key Mapping Settings"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:377
-#: waydroid_helper/instance_detail_page.py:434
-#: waydroid_helper/instance_detail_page.py:440
+#: waydroid_helper/instance_detail_page.py:380
+#: waydroid_helper/instance_detail_page.py:437
+#: waydroid_helper/instance_detail_page.py:443
 msgid "Open"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:429
-#: waydroid_helper/gsf_retriever.py:237
+#: waydroid_helper/instance_detail_page.py:432
+#: waydroid_helper/gsf_retriever.py:238
 msgid "Close"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:475
+#: waydroid_helper/instance_detail_page.py:478
 msgid "Close Key Mapping Window"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:476
+#: waydroid_helper/instance_detail_page.py:479
 msgid "Choose how to close the key mapping window"
 msgstr ""
 
 #. 左侧取消按钮
-#: waydroid_helper/instance_detail_page.py:480
-#: waydroid_helper/instance_detail_page.py:530
+#: waydroid_helper/instance_detail_page.py:483
+#: waydroid_helper/instance_detail_page.py:535
 #: waydroid_helper/available_version_page.py:276
-#: waydroid_helper/gsf_retriever.py:97 waydroid_helper/gsf_retriever.py:127
+#: waydroid_helper/gsf_retriever.py:98 waydroid_helper/gsf_retriever.py:128
 #: waydroid_helper/key_mapping_preference_dialog.py:77
-#: waydroid_helper/scripts_page.py:394
+#: waydroid_helper/scripts_page.py:396
 #: waydroid_helper/compat_widget/file_dialog.py:118
 #: waydroid_helper/compat_widget/shared_folder_dialog.py:231
 #: data/ui/InfoBar.ui:39
 msgid "Cancel"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:481
+#: waydroid_helper/instance_detail_page.py:484
 msgid "Close Key Mapping Only"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:482
+#: waydroid_helper/instance_detail_page.py:485
 msgid "Close and Stop Session"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:523
+#: waydroid_helper/instance_detail_page.py:528
 msgid "Session Will Be Stopped"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:525
+#: waydroid_helper/instance_detail_page.py:530
 msgid ""
 "Cage is enabled and Waydroid session is running. Opening the key mapping "
 "window will stop the current session.\n"
@@ -227,11 +227,11 @@ msgid ""
 "Do you want to continue?"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:531
+#: waydroid_helper/instance_detail_page.py:536
 msgid "Continue"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:574
+#: waydroid_helper/instance_detail_page.py:579
 #, python-brace-format
 msgid ""
 "Cage exited unexpectly.\n"
@@ -239,7 +239,7 @@ msgid ""
 "{0}"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:618
+#: waydroid_helper/instance_detail_page.py:625
 #, python-brace-format
 msgid ""
 "Failed to open key mapping window:\n"
@@ -247,12 +247,12 @@ msgid ""
 "{0}"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:639
+#: waydroid_helper/instance_detail_page.py:646
 #: waydroid_helper/key_mapping_preference_dialog.py:23
 msgid "Key Mapping Preferences"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:652
+#: waydroid_helper/instance_detail_page.py:659
 #, python-brace-format
 msgid ""
 "Failed to open key mapping preferences dialog:\n"
@@ -260,19 +260,19 @@ msgid ""
 "{0}"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:669
+#: waydroid_helper/instance_detail_page.py:699
 msgid "Google Play Services"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:672
+#: waydroid_helper/instance_detail_page.py:702
 msgid "GSF ID Retriever"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:674
+#: waydroid_helper/instance_detail_page.py:704
 msgid "Retrieve Google Services Framework ID for Google Play registration"
 msgstr ""
 
-#: waydroid_helper/instance_detail_page.py:677
+#: waydroid_helper/instance_detail_page.py:707
 msgid "Retrieve GSF ID"
 msgstr ""
 
@@ -391,83 +391,83 @@ msgstr ""
 msgid "Uninstallation Failed"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:84
+#: waydroid_helper/gsf_retriever.py:85
 msgid ""
 "Obtain your Google Services Framework (GSF) Android ID for device "
 "registration."
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:102
+#: waydroid_helper/gsf_retriever.py:103
 msgid "Retrieve"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:142
+#: waydroid_helper/gsf_retriever.py:143
 msgid "GSF ID Retrieved"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:168
+#: waydroid_helper/gsf_retriever.py:169
 msgid ""
 "After registration, please clear data for Google Play Services and Google "
 "Play Store, then wait for a while."
 msgstr ""
 
 #. 添加清理数据按钮
-#: waydroid_helper/gsf_retriever.py:177 waydroid_helper/gsf_retriever.py:396
-#: waydroid_helper/gsf_retriever.py:413
+#: waydroid_helper/gsf_retriever.py:178 waydroid_helper/gsf_retriever.py:397
+#: waydroid_helper/gsf_retriever.py:414
 msgid "Clear Package Data"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:188
+#: waydroid_helper/gsf_retriever.py:189
 msgid "Copy"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:193
+#: waydroid_helper/gsf_retriever.py:194
 msgid "Open registration page"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:198
+#: waydroid_helper/gsf_retriever.py:199
 msgid "Done"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:232
+#: waydroid_helper/gsf_retriever.py:233
 msgid "Retry"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:262
+#: waydroid_helper/gsf_retriever.py:263
 msgid "Timeout waiting for Waydroid to start"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:276
+#: waydroid_helper/gsf_retriever.py:277
 msgid "Timeout waiting for Waydroid to boot"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:313
+#: waydroid_helper/gsf_retriever.py:314
 msgid "Timeout: Failed to retrieve GSF ID after 30 seconds"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:355
+#: waydroid_helper/gsf_retriever.py:356
 msgid "Copied"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:356
+#: waydroid_helper/gsf_retriever.py:357
 msgid "GSF ID copied to clipboard!"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:367
+#: waydroid_helper/gsf_retriever.py:368
 msgid "Clearing..."
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:400
+#: waydroid_helper/gsf_retriever.py:401
 msgid "Success"
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:401
+#: waydroid_helper/gsf_retriever.py:402
 msgid ""
 "Package data cleared successfully! Please wait for a while before using "
 "Google services."
 msgstr ""
 
-#: waydroid_helper/gsf_retriever.py:418
+#: waydroid_helper/gsf_retriever.py:419
 #, python-brace-format
 msgid "Failed to clear package data: {error}"
 msgstr ""
@@ -637,49 +637,49 @@ msgstr ""
 msgid "Cage executable was not found in PATH: {0}"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:126
+#: waydroid_helper/scripts_page.py:127
 msgid "View Script Info"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:133
+#: waydroid_helper/scripts_page.py:134
 msgid "Run Script"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:169
+#: waydroid_helper/scripts_page.py:170
 msgid "Available Scripts"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:181
+#: waydroid_helper/scripts_page.py:182
 msgid "No Scripts Found"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:184
+#: waydroid_helper/scripts_page.py:185
 msgid "No scripts found in the scripts directory"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:185
+#: waydroid_helper/scripts_page.py:186
 #, python-brace-format
 msgid "Create script folders in: {script_dir}"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:194
+#: waydroid_helper/scripts_page.py:195
 msgid "Refresh Scripts"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:305
+#: waydroid_helper/scripts_page.py:306
 msgid "Script execution completed. You can close this window."
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:351
+#: waydroid_helper/scripts_page.py:353
 #, python-brace-format
 msgid "Terminal - {script_name}"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:388
+#: waydroid_helper/scripts_page.py:390
 msgid "Confirm Close"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:389
+#: waydroid_helper/scripts_page.py:391
 #, python-brace-format
 msgid ""
 "Script '{script_name}' is still running.\n"
@@ -688,62 +688,62 @@ msgid ""
 "Are you sure you want to close?"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:446 waydroid_helper/scripts_page.py:462
+#: waydroid_helper/scripts_page.py:448 waydroid_helper/scripts_page.py:464
 msgid "Script Error"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:447
+#: waydroid_helper/scripts_page.py:449
 msgid "Script executable not found: {}"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:463
+#: waydroid_helper/scripts_page.py:465
 msgid "Failed to run script: {}"
-msgstr ""
-
-#: waydroid_helper/scripts_page.py:469
-#, python-brace-format
-msgid "Script: {name}\n"
-msgstr ""
-
-#: waydroid_helper/scripts_page.py:470
-#, python-brace-format
-msgid "Description: {description}\n"
 msgstr ""
 
 #: waydroid_helper/scripts_page.py:471
 #, python-brace-format
-msgid "Author: {author}\n"
+msgid "Script: {name}\n"
 msgstr ""
 
 #: waydroid_helper/scripts_page.py:472
 #, python-brace-format
-msgid "Entry File: {entry_file}\n"
+msgid "Description: {description}\n"
 msgstr ""
 
 #: waydroid_helper/scripts_page.py:473
 #, python-brace-format
+msgid "Author: {author}\n"
+msgstr ""
+
+#: waydroid_helper/scripts_page.py:474
+#, python-brace-format
+msgid "Entry File: {entry_file}\n"
+msgstr ""
+
+#: waydroid_helper/scripts_page.py:475
+#, python-brace-format
 msgid "Script Directory: {script_dir}\n"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:476
+#: waydroid_helper/scripts_page.py:478
 #, python-brace-format
 msgid "Command: {command}\n"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:479
+#: waydroid_helper/scripts_page.py:481
 msgid "Script Information"
 msgstr ""
 
-#: waydroid_helper/scripts_page.py:490
+#: waydroid_helper/scripts_page.py:492
 msgid "Failed to show script info: {}"
 msgstr ""
 
-#: waydroid_helper/tools/extensions_manager.py:320
+#: waydroid_helper/tools/extensions_manager.py:336
 #, python-brace-format
 msgid "Hardware architecture mismatch. Supported: {0}, Current: {1}"
 msgstr ""
 
-#: waydroid_helper/tools/extensions_manager.py:344
+#: waydroid_helper/tools/extensions_manager.py:360
 #, python-brace-format
 msgid ""
 "Your Android version is not supported. Required version: {0}. Current "
@@ -780,7 +780,7 @@ msgid "Mapping Mode (F1: Switch Mode)"
 msgstr ""
 
 #: waydroid_helper/controller/app/mode_controller.py:53
-#: waydroid_helper/controller/app/window.py:287
+#: waydroid_helper/controller/app/window.py:288
 msgid "Edit Mode (F1: Switch Mode)"
 msgstr ""
 
@@ -788,11 +788,11 @@ msgstr ""
 msgid "This widget has no settings."
 msgstr ""
 
-#: waydroid_helper/controller/app/window.py:370
+#: waydroid_helper/controller/app/window.py:394
 msgid "Widgets Transparent (F12: Toggle Widgets)"
 msgstr ""
 
-#: waydroid_helper/controller/app/window.py:372
+#: waydroid_helper/controller/app/window.py:396
 msgid "Widgets Normal (F12: Toggle Widgets)"
 msgstr ""
 
@@ -1343,4 +1343,36 @@ msgstr ""
 #: data/ui/help-overlay.ui:20
 msgctxt "shortcut window"
 msgid "Quit"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.desktop.in:2
+msgid "waydroid-helper"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.desktop.in:8
+msgid "A GUI application for Waydroid configuration and extension installation"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.metainfo.xml.in:6
+msgid "Waydroid Helper"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.metainfo.xml.in:7
+msgid "A helper tool for Waydroid"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.metainfo.xml.in:9
+msgid ""
+"A GUI application for Waydroid configuration, key mapping and extension "
+"installation"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.gschema.xml:26
+msgid "Whether the legacy key mapping window configuration was migrated"
+msgstr ""
+
+#: data/com.jaoushingan.WaydroidHelper.gschema.xml:27
+msgid ""
+"Used internally to migrate the old JSON-backed key mapping preferences to "
+"GSettings only once."
 msgstr ""

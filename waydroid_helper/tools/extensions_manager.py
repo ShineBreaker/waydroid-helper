@@ -25,6 +25,7 @@ from waydroid_helper.util.arch import host
 from waydroid_helper.util.log import logger
 from waydroid_helper.util.subprocess_manager import SubprocessManager
 from waydroid_helper.util.task import Task
+from waydroid_helper.util import privilege_prefix
 from waydroid_helper.waydroid import Waydroid, WaydroidState
 
 
@@ -159,16 +160,20 @@ class PackageManager(GObject.Object):
                         f"Failed to fetch JSON from, status code: {response.status_code}"
                     )
                     return None
-            except AssertionError as e:
-                logger.error(e)
+            except (httpx.HTTPError, ValueError) as e:
+                logger.error(f"Failed to fetch extensions.json: {e}")
+                return None
 
     async def save_extension_json(self):
         json_path = os.path.join(self.storage_dir, "extensions.json")
         # json_cache_path = os.path.join(self.cache_dir, "extensions.json")
         os.makedirs(os.path.dirname(json_path), exist_ok=True)
-        async with aiofiles.open(json_path, "w") as f:
+        # 先写临时文件再替换，避免进程中断留下半截 JSON
+        tmp_path = f"{json_path}.tmp"
+        async with aiofiles.open(tmp_path, "w") as f:
             json_str = json.dumps(self.extensions_json, ensure_ascii=False, indent=4)
             await f.write(json_str)
+        os.replace(tmp_path, json_path)
 
         # await self._subprocess.run(
         #     f"pkexec waydroid-cli mkdir  {os.path.dirname(json_path)}"
@@ -180,6 +185,10 @@ class PackageManager(GObject.Object):
 
     async def update_extension_json(self):
         extensions = await self.fetch_extension_json()
+        if extensions is None:
+            # 保留上一次成功拉取的索引，避免网络失败把可用列表清空
+            logger.warning("extension json unchanged: fetch failed")
+            return
         self.extensions_json = extensions
         logger.info("extension json has been updated")
         if extensions:
@@ -196,8 +205,15 @@ class PackageManager(GObject.Object):
         if not os.path.exists(json_path):
             await self.update_extension_json()
         else:
-            async with aiofiles.open(json_path, "r") as f:
-                self.extensions_json = json.loads(await f.read())
+            try:
+                async with aiofiles.open(json_path, "r") as f:
+                    self.extensions_json = json.loads(await f.read())
+            except (OSError, ValueError) as e:
+                logger.error(f"Failed to load extension cache: {e}")
+                await self.update_extension_json()
+        # 即使索引不可用也进入 READY，让界面能显示空列表而不是永久转圈
+        if not isinstance(self.extensions_json, list):
+            self.extensions_json = []
         self.grab_meta()
         await self.load_installed()
         self.state = ExtensionManagerState.READY
@@ -587,7 +603,7 @@ class PackageManager(GObject.Object):
             
             logger.info(f"Starting package installation to system: {package_name}")
             await self._subprocess.submit(
-                f'pkexec {os.environ["WAYDROID_CLI_PATH"]} install "{package}"',
+                f'{privilege_prefix()} {os.environ["WAYDROID_CLI_PATH"]} install "{package}"',
                 shell=False,
             ).get()
             logger.info(f"Package installation to system completed: {package_name}")
@@ -646,6 +662,8 @@ class PackageManager(GObject.Object):
             
             logger.info(f"Restarting Waydroid session to apply changes")
             await self.waydroid.stop_session()
+            # stop_session 只负责 spawn；等会话真正停止后再启动，避免两者竞争
+            await wait_for_state(self.waydroid, WaydroidState.STOPPED, timeout=30)
             if should_start_session:
                 await self.waydroid.start_session()
             logger.info(f"Waydroid session restart completed")
@@ -729,10 +747,10 @@ class PackageManager(GObject.Object):
 
     async def generate_command(self, func_name: str, args: Any):
         command_map = {
-            "rm_overlay_rw": "pkexec {cli_path} rm_overlay_rw {paths}",
-            "rm_data": "pkexec {cli_path} rm_data {paths}",
-            "cp_to_data": 'pkexec {cli_path} cp_to_data "{src}" "{dest}"',
-            "rm_apk": "pkexec {cli_path} rm_apk {apks}",
+            "rm_overlay_rw": "{privilege} {cli_path} rm_overlay_rw {paths}",
+            "rm_data": "{privilege} {cli_path} rm_data {paths}",
+            "cp_to_data": '{privilege} {cli_path} cp_to_data "{src}" "{dest}"',
+            "rm_apk": "{privilege} {cli_path} rm_apk {apks}",
         }
 
         if func_name in command_map:
@@ -742,7 +760,10 @@ class PackageManager(GObject.Object):
                 if src and dest:
                     return [
                         command_map[func_name].format(
-                            cli_path=os.environ["WAYDROID_CLI_PATH"], src=src, dest=dest
+                            privilege=privilege_prefix(),
+                            cli_path=os.environ["WAYDROID_CLI_PATH"],
+                            src=src,
+                            dest=dest,
                         )
                     ]
             elif func_name == "rm_apk":
@@ -762,7 +783,9 @@ class PackageManager(GObject.Object):
 
                 commands = [
                     command_map[func_name].format(
-                        cli_path=os.environ["WAYDROID_CLI_PATH"], apks=apks
+                        privilege=privilege_prefix(),
+                        cli_path=os.environ["WAYDROID_CLI_PATH"],
+                        apks=apks,
                     )
                 ]
                 paths = await self.get_apk_path(args)
@@ -770,7 +793,9 @@ class PackageManager(GObject.Object):
                     commands.insert(
                         0,
                         command_map["rm_data"].format(
-                            cli_path=os.environ["WAYDROID_CLI_PATH"], paths=paths
+                            privilege=privilege_prefix(),
+                            cli_path=os.environ["WAYDROID_CLI_PATH"],
+                            paths=paths,
                         ),
                     )
                 return commands
@@ -779,7 +804,9 @@ class PackageManager(GObject.Object):
                 paths = " ".join(['"' + path + '"' for path in args])
                 return [
                     command_map[func_name].format(
-                        cli_path=os.environ["WAYDROID_CLI_PATH"], paths=paths
+                        privilege=privilege_prefix(),
+                        cli_path=os.environ["WAYDROID_CLI_PATH"],
+                        paths=paths,
                     )
                 ]
 
@@ -805,7 +832,7 @@ class PackageManager(GObject.Object):
                 
                 logger.info(f"Starting system overlay file removal: {package_name}")
                 await self._subprocess.submit(
-                    f'pkexec {os.environ["WAYDROID_CLI_PATH"]} rm_overlay {" ".join(self.installed_packages[package_name]["installed_files"])}',
+                    f'{privilege_prefix()} {os.environ["WAYDROID_CLI_PATH"]} rm_overlay {" ".join(self.installed_packages[package_name]["installed_files"])}',
                     shell=False,
                 ).get()
                 logger.info(f"System overlay file removal completed: {package_name}")
@@ -842,6 +869,8 @@ class PackageManager(GObject.Object):
                 
                 logger.info(f"Restarting Waydroid session to apply changes")
                 await self.waydroid.stop_session()
+                # stop_session 只负责 spawn；等会话真正停止后再启动，避免两者竞争
+                await wait_for_state(self.waydroid, WaydroidState.STOPPED, timeout=30)
                 if should_start_session:
                     await self.waydroid.start_session()
                 logger.info(f"Waydroid session restart completed")

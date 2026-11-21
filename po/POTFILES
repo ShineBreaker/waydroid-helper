@@ -129,3 +129,8 @@ data/ui/PropsPage.ui
 data/ui/ExtensionRow.ui
 data/ui/InfoBar.ui
 data/ui/help-overlay.ui
+
+# Desktop / AppStream / GSettings 文案
+data/com.jaoushingan.WaydroidHelper.desktop.in
+data/com.jaoushingan.WaydroidHelper.metainfo.xml.in
+data/com.jaoushingan.WaydroidHelper.gschema.xml

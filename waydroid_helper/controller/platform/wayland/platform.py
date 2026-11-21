@@ -99,8 +99,8 @@ class PointerConstraint(GObject.Object):
         self.wl_display.roundtrip()
         self.wl_display.roundtrip()
         if not (self.pointer_constraints and self.pointer and self.seat):
-            logger.error("Failed to get required interfaces")
-            exit(1)
+            # 不要 exit()：由 lock_pointer() 的异常处理降级，避免整个映射进程退出
+            raise RuntimeError("Failed to get required Wayland interfaces")
 
     def relative_pointer_handle_relative_motion(
         self,

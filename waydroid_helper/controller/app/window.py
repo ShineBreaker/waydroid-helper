@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 import signal
 from gettext import gettext as _
 from typing import TYPE_CHECKING
@@ -285,6 +286,29 @@ class TransparentWindow(Adw.Window):
         )
         self.input_router.install()
         GLib.idle_add(self.show_notification, _("Edit Mode (F1: Switch Mode)"))
+
+        # 无头/脚本场景：可通过环境变量预加载一套布局
+        layout_path = os.environ.get("WAYDROID_HELPER_LAYOUT")
+        if layout_path:
+            GLib.idle_add(self._load_layout_from_path, layout_path)
+
+    def _load_layout_from_path(self, layout_path: str, attempt: int = 0) -> bool:
+        if not os.path.exists(layout_path):
+            logger.warning("Layout file does not exist: %s", layout_path)
+            return GLib.SOURCE_REMOVE
+        width, height = self.screen_geometry.get_host_resolution()
+        # 首次 allocation 前宿主分辨率为 0，等窗口尺寸就绪后再加载（最多约 5 秒）
+        if (width <= 0 or height <= 0) and attempt < 25:
+            GLib.timeout_add(200, self._load_layout_from_path, layout_path, attempt + 1)
+            return GLib.SOURCE_REMOVE
+        count = self.layout_service.load_layout(
+            layout_path,
+            self.widget_factory,
+            lambda: self.on_clear_widgets(None),
+            self.create_widget_at_position,
+        )
+        logger.info("Loaded %d widgets from %s", count, layout_path)
+        return GLib.SOURCE_REMOVE
 
     def _show_widget_creation_menu(self, x: float, y: float) -> None:
         self.menu_manager.show_widget_creation_menu(x, y, self.widget_factory)

@@ -117,6 +117,9 @@ class WidgetLayoutService:
         current_width, current_height = (
             self.runtime_context.screen_geometry.get_host_resolution()
         )
+        # 窗口尚未分配尺寸时分辨率为 0；按 1:1 加载，避免整份布局被缩成 0 尺寸
+        if current_width <= 0 or current_height <= 0:
+            return 1.0, 1.0
         saved_resolution = layout_data.get("screen_resolution") or {}
         saved_width = saved_resolution.get("width") or current_width or 1
         saved_height = saved_resolution.get("height") or current_height or 1

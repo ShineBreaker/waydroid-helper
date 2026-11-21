@@ -13,21 +13,39 @@ VAR_DIR=$(realpath -m "/var/lib/waydroid")
 OVERLAY_DIR="$VAR_DIR/overlay"
 OVERLAY_RW_DIR="$VAR_DIR/overlay_rw"
 
+# 提权环境（pkexec/sudo）会重置 PATH，waydroid 可能不在其中：
+# 先取会话传入的绝对路径，再退到常见安装位置。
+WAYDROID_BIN="$(command -v waydroid 2>/dev/null || true)"
+if [ -z "$WAYDROID_BIN" ]; then
+    for candidate in \
+        "/run/current-system/profile/bin/waydroid" \
+        /home/*/.guix-home/profile/bin/waydroid \
+        /home/*/.guix-profile/bin/waydroid \
+        "/usr/bin/waydroid" \
+        "/usr/local/bin/waydroid"; do
+        if [ -x "$candidate" ]; then
+            WAYDROID_BIN="$candidate"
+            break
+        fi
+    done
+fi
+WAYDROID_BIN="${WAYDROID_BIN:-waydroid}"
+
 function run_waydroid_upgrade {
     local o_option=$1
     if [ "$o_option" == "-o" ]; then
-        waydroid upgrade -o
+        "$WAYDROID_BIN" upgrade -o
     else
-        waydroid upgrade
+        "$WAYDROID_BIN" upgrade
     fi
 }
 
 function get_android_id {
-    waydroid shell -- sh -c "am start -a android.settings.ADD_ACCOUNT_SETTINGS"
+    "$WAYDROID_BIN" shell -- sh -c "am start -a android.settings.ADD_ACCOUNT_SETTINGS"
     
     # 捕获 sqlite3 命令的输出
     local output
-    output=$(waydroid shell -- sh -c "sqlite3 /data/data/*/*/gservices.db 'select * from main where name = \"android_id\";'" 2>&1)
+    output=$("$WAYDROID_BIN" shell -- sh -c "sqlite3 /data/data/*/*/gservices.db 'select * from main where name = \"android_id\";'" 2>&1)
     
     # 检查输出是否匹配预期的 android_id 格式
     if [[ "$output" =~ ^android_id\|([0-9]+)$ ]]; then
@@ -86,6 +104,23 @@ function rm_var() {
         exit 1
     fi
     
+}
+
+# 通用删除：只允许删除 waydroid 数据目录、/var/lib/waydroid 或调用者家目录内的路径
+function remove_files_and_directories {
+    local target resolved
+    for target in "$@"; do
+        resolved=$(realpath -m "$target")
+        case "$resolved" in
+            "$VAR_DIR"/*|"$DATA_DIR"/*|"$USER_HOME"/*)
+                rm -rf -- "$resolved"
+                ;;
+            *)
+                echo "Error: refusing to remove $resolved outside managed directories" >&2
+                exit 1
+                ;;
+        esac
+    done
 }
 
 function rm_overlay() {
@@ -160,7 +195,7 @@ function cp_to_data() {
 function rm_apk() {
     local apks=("$@")
     for apk in "${apks[@]}"; do
-        waydroid shell -- sh -c "pm uninstall $apk"
+        "$WAYDROID_BIN" shell -- sh -c "pm uninstall $apk"
     done
 }
 
@@ -203,7 +238,7 @@ function clear_package_data() {
     for package in "${packages[@]}"; do
         echo "Clearing all data for package: $package"
         # 使用 pm clear 命令清除包的所有数据
-        waydroid shell -- sh -c "pm clear $package"
+        "$WAYDROID_BIN" shell -- sh -c "pm clear $package"
         
         # 检查命令执行结果
         if [ $? -eq 0 ]; then
@@ -228,7 +263,7 @@ case "$action" in
         run_waydroid_upgrade "$o_option"
     ;;
     restart_container)
-        waydroid container restart
+        "$WAYDROID_BIN" container restart
     ;;
     # copy)
     #     if [ $# -lt 2 ]; then

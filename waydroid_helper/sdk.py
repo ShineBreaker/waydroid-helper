@@ -17,7 +17,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from gi.repository import GLib
 from gi.repository.GObject import ParamSpec
 
-from waydroid_helper.util import SubprocessError, SubprocessManager, logger
+from waydroid_helper.util import (
+    SubprocessError,
+    SubprocessManager,
+    logger,
+    privilege_prefix,
+)
 from waydroid_helper.models import SessionState
 
 class WaydroidSDK:
@@ -36,7 +41,7 @@ class WaydroidSDK:
     async def get_session_status(self) -> SessionState:
         """Get current Waydroid session status"""
         try:
-            result = await self._subprocess.submit("waydroid status", shell=False).get()
+            result = await self._subprocess.submit("waydroid status", shell=False, timeout=10).get()
             output = result["stdout"]
             
             if "WayDroid is not initialized" in output:
@@ -81,10 +86,14 @@ class WaydroidSDK:
         stop_success = await self.stop_session()
         if not stop_success:
             return False
-        
-        # Wait a moment for the session to fully stop
-        await asyncio.sleep(1)
-        
+
+        # stop 只负责 spawn；轮询到真正 STOPPED 再启动，避免两者竞争
+        deadline = asyncio.get_event_loop().time() + 15
+        while asyncio.get_event_loop().time() < deadline:
+            if await self.get_session_status() == SessionState.STOPPED:
+                break
+            await asyncio.sleep(0.5)
+
         return await self.start_session()
     
     async def show_full_ui(self) -> bool:
@@ -99,7 +108,7 @@ class WaydroidSDK:
     async def restart_container(self, wait: bool = False) -> bool:
         """"""
         try:
-            command = f"pkexec {os.environ['WAYDROID_CLI_PATH']} restart_container"
+            command = f"{privilege_prefix()} {os.environ['WAYDROID_CLI_PATH']} restart_container"
             if wait:
                 await self._subprocess.submit(command, flag=True, shell=False).get()
             else:
@@ -113,9 +122,9 @@ class WaydroidSDK:
         """Upgrade Waydroid"""
         try:
             if offline:
-                cmd = f"pkexec {os.environ['WAYDROID_CLI_PATH']} upgrade -o"
+                cmd = f"{privilege_prefix()} {os.environ['WAYDROID_CLI_PATH']} upgrade -o"
             else:
-                cmd = f"pkexec {os.environ['WAYDROID_CLI_PATH']} upgrade"
+                cmd = f"{privilege_prefix()} {os.environ['WAYDROID_CLI_PATH']} upgrade"
             
             await self._subprocess.submit(cmd, flag=True, shell=False).get()
             return True
@@ -372,7 +381,7 @@ class ConfigManager:
                 self._config_cache.write(f)
             
             # Copy to system location with pkexec
-            cmd = f"pkexec {os.environ['WAYDROID_CLI_PATH']} copy_to_var {cache_config_path} waydroid.cfg"
+            cmd = f"{privilege_prefix()} {os.environ['WAYDROID_CLI_PATH']} copy_to_var {cache_config_path} waydroid.cfg"
             await self._subprocess.submit(cmd, flag=True, shell=False).get()
             return True
         except SubprocessError as e:

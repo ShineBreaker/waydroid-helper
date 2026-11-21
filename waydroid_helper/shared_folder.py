@@ -103,9 +103,16 @@ class SharedFoldersWidget(Adw.PreferencesGroup):
             ).get()
         except Exception:
             logger.error(
-                f"{monitor_service_name} or {monitor_service_name} not exists!"
+                f"{monitor_service_name} or {mount_service_name} not exists!"
             )
-            self.hide()
+            # Guix 等无 systemd 的系统没有这两个 unit；保留入口并说明原因，
+            # 避免功能从界面上无声消失
+            self.set_description(
+                _("Shared folders require systemd user services "
+                  "(waydroid-monitor.service / waydroid-mount.service), "
+                  "which this system does not provide.")
+            )
+            self.add_button.set_sensitive(False)
             return
 
         drop_in_dir = os.path.expanduser(

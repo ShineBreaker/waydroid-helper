@@ -33,7 +33,9 @@ class AdbHelper:
         """Connects to the ADB device using the configured serial."""
         logger.info(f"Connecting to ADB device: {self.serial}")
         try:
-            result = await self.sm.submit(f"adb disconnect {self.serial}; adb connect {self.serial}", shell=True).get()
+            # 只做 connect，不先 disconnect：断开已建立的连接会让后续命令
+            # 在握手完成前报 "device offline"，控制器每 3 秒重试时永远连不上
+            result = await self.sm.submit(f"adb connect {self.serial}", shell=True).get()
             output = result["stdout"]
             if "connected" in output.lower() or "already connected" in output.lower():
                 logger.info(f"Successfully connected to {self.serial}")
@@ -115,7 +117,8 @@ class AdbHelper:
 
     def generate_scid(self) -> tuple[str, str]:
         scid_int = secrets.randbelow(0x7FFFFFFF)
-        scid = f"{scid_int:x}"
+        # scrcpy-server 用 "%08x" 拼 socket 名，这里必须同样补足 8 位
+        scid = f"{scid_int:08x}"
         socket_name = f"scrcpy_{scid}"
         logger.info(f"Generated SCID (hex): {scid}, socket name: {socket_name}")
         return scid, socket_name 

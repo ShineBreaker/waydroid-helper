@@ -250,9 +250,14 @@ class WaydroidHelperApplication(Adw.Application):
                         sys.stderr.write(
                             f"Terminate process {child.name} failed: {e}\n")
 
-                # 给进程一点时间正常退出
+                # 给子进程留出正常清理时间（KeyMapper 需要关 server、移除 adb reverse）
                 import time
-                time.sleep(0.1)
+                deadline = time.monotonic() + 3.0
+                for child in active_children:
+                    try:
+                        child.join(timeout=max(0.0, deadline - time.monotonic()))
+                    except Exception:
+                        pass
 
                 # 强制杀死仍然存活的进程
                 for child in active_children:

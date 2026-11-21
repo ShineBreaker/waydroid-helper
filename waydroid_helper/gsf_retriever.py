@@ -8,6 +8,7 @@ import gi
 import asyncio
 from typing import TYPE_CHECKING
 
+from waydroid_helper.util import privilege_prefix
 from waydroid_helper.util.log import logger
 from waydroid_helper.util.subprocess_manager import SubprocessManager
 
@@ -282,7 +283,7 @@ class GSFIDRetrieverDialog(dialog.Dialog):
             while True:
                 cli_path = os.environ.get("WAYDROID_CLI_PATH")
                 result = await self._subprocess_manager.submit(
-                    command=f"pkexec {cli_path} get_android_id",
+                    command=f"{privilege_prefix()} {cli_path} get_android_id",
                     shell=False
                 ).get()
                 logger.info(result["stdout"])
@@ -384,7 +385,7 @@ class GSFIDRetrieverDialog(dialog.Dialog):
             for package in packages_to_clear:
                 logger.info(f"Clearing data for package: {package}")
                 result = await self._subprocess_manager.submit(
-                    command=f"pkexec {cli_path} clear_package_data {package}",
+                    command=f"{privilege_prefix()} {cli_path} clear_package_data {package}",
                     shell=False
                 ).get()
                 logger.info(f"Clear result for {package}: {result['stdout']}")

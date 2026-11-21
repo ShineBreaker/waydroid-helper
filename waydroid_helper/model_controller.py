@@ -50,6 +50,7 @@ class ModelController(GObject.Object):
         # Task management
         self._task = Task()
         self._status_update_lock = asyncio.Lock()
+        self._status_task: asyncio.Task[None] | None = None
         self._monitoring_started = False
 
         # Defer async initialization until event loop is available
@@ -96,8 +97,10 @@ class ModelController(GObject.Object):
 
     def _schedule_status_update(self) -> bool:
         """Schedule a status update task"""
-        # self._task.create_task(self._update_session_status())
-        asyncio.create_task(self._update_session_status())
+        # 上一轮未完成时跳过本次，避免 waydroid status 挂起时任务无限堆积
+        if self._status_task is not None and not self._status_task.done():
+            return True
+        self._status_task = asyncio.create_task(self._update_session_status())
         return True  # Continue the timeout
 
     def _schedule_error_recovery(self) -> bool:
