@@ -23,77 +23,17 @@ Waydroid Helper - это графическое приложение, напис
 
 ## Установка
 
-### Arch
+[Установить из Open Build Service](https://software.opensuse.org/download.html?project=home%3ACuteNeko%3Awaydroid-helper&package=waydroid-helper)
 
-Для пользователей Arch-linux, Waydroid Helper доступен в AUR:
-
-```
-yay -S waydroid-helper
-```
-
-### Debian
-
-#### Для **Debian Unstable** выполните следующие действия:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Unstable/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Unstable/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-#### Для **Debian Testing** выполните следующие действия:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Testing/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Testing/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-#### Для **Debian 12** выполните следующие действия:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_12/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_12/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-#### Для **Debian 13** выполните следующие действия:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_13/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_13/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
+Поддерживаются openSUSE Tumbleweed, Fedora, Mageia, Debian, Ubuntu, Raspbian и Arch Linux.
 
 ### Fedora
-
-```
-sudo dnf copr enable cuteneko/waydroid-helper
-sudo dnf install waydroid-helper
-```
 
 Дополнительные пакеты, необходимые для диспетчера клавиш (не объявлены в зависимостях DNF-пакета):
 
 - `vte291-gtk4`: GTK4-совместимый виджет терминала VTE (приложение использует `Vte 3.91`)
 - `python3-aiofiles` и `python3-httpx`: модули Python, отсутствующие в зависимостях DNF
 - `android-tools`: предоставляет ADB, необходим для связи диспетчера клавиш с Waydroid; без него диспетчер клавиш молча не работает
-
-### Ubuntu
-
-```
-sudo add-apt-repository ppa:ichigo666/ppa
-echo -e "Package: python3-pywayland\nPin: origin \"ppa.launchpadcontent.net\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-ichigo666-ppa.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
 
 ### Установка Релизных сборок
 
@@ -105,85 +45,15 @@ sudo apt install waydroid-helper
 
 Для ручной установки вам потребуется установить зависимости и создать проект с помощью Meson.
 
-#### Для Arch, Manjaro или EndeavourOS и дистрибьютивах основанных на них
-
-1. Установите зависимости:
-
-   ```bash
-   sudo pacman -S gtk4 libadwaita meson ninja
-   ```
-2. Клонируйте репозиторий:
-
-   ```
-   git clone https://github.com/waydroid-helper/waydroid-helper.git
-   cd waydroid-helper
-   ```
-3. Соберите и установите, используя Meson:
-
-   ```
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   meson setup --prefix /usr build
-   sudo ninja -C build install
-
-   # Удаление waydroid helper
-   # sudo ninja -C build uninstall
-   ```
-
-#### Для Debian и Ubuntu, и дистрибьютивах основанных на них
-
-1. Установите зависимости:
-
-   ```bash
-   sudo apt install libgtk-4-1 libgtk-4-dev libadwaita-1-dev libadwaita-1-0 libgirepository1.0-dev gcc libcairo2-dev pkg-config python3-dev gir1.2-gtk-4.0 gir1.2-adw-1 gettext ninja-build fakeroot libdbus-1-dev desktop-file-utils software-properties-common -y
-   ```
-2. Клонируйте репозиторий:
-
-   ```
-   git clone https://github.com/waydroid-helper/waydroid-helper.git
-   cd waydroid-helper
-   ```
-3. Соберите и установите, используя Meson:
-
-   ```
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install meson
-   pip install -r requirements.txt
-   meson setup --prefix /usr build
-   sudo ninja -C build install
-
-   # Удаление waydroid helper
-   # sudo ninja -C build uninstall
-   ```
-
-#### Для RHEL, Fedora или Rocky и дистрибьютивах основанных на них
-
-1. Установите зависимости:
-
-   ```bash
-   sudo dnf install gtk4 gtk4-devel libadwaita libadwaita-devel gobject-introspection-devel gcc cairo-devel pkgconf-pkg-config python3-devel gobject-introspection gtk4-devel libadwaita-devel gettext ninja-build fakeroot dbus-devel desktop-file-utils -y
-   ```
-2. Клонируйте репозиторий:
-
-   ```
-   git clone https://github.com/waydroid-helper/waydroid-helper.git
-   cd waydroid-helper
-   ```
-3. Соберите и установите, используя Meson:
-
-   ```
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install meson
-   pip install -r requirements.txt
-   meson setup --prefix /usr build
-   sudo ninja -C build install
-
-   # Удаление waydroid helper
-   # sudo ninja -C build uninstall
-   ```
+```bash
+git clone https://github.com/waydroid-helper/waydroid-helper.git
+cd waydroid-helper
+python3 -m venv .venv
+source .venv/bin/activate
+pip install meson -r requirements.txt
+meson setup --prefix /usr build
+sudo ninja -C build install
+```
 
 ## Скриншоты
 

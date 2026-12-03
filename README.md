@@ -2,15 +2,16 @@
 
 **Language**: [English](README.md) | [中文](README_zh.md) | [Русский](README_ru.md)
 
-Waydroid Helper is a PyGObject application for configuring Waydroid, managing key mappings, and installing extensions such as Magisk and ARM translation.
+Waydroid Helper is a graphical user interface application written in Python using PyGObject. It provides a user-friendly way to configure Waydroid and install extensions, including Magisk and ARM translation.
 
 ## Features
 
-- Configure Waydroid properties and shared folders
-- **Key mapper.** Keyboard and mouse mapping for Android apps and games:
-  - Control widgets for buttons, directional pad, aim, fire, skill casting, and macros
-  - Custom key bindings and savable layouts
-  - See the [Key mapping guide](docs/KEY_MAPPING.md) for instructions
+- Configure Waydroid settings
+- **Key Mapper**: Keyboard and mouse mapping for Android apps and games
+  - Multiple control widgets (buttons, directional pad, aim controls, macros)
+  - Customizable key bindings and layouts
+  - Support for complex gaming scenarios (FPS, MOBA)
+  - See the [Key Mapping Guide](docs/KEY_MAPPING.md) for detailed instructions
 - Install extensions for Waydroid
   - [Magisk](https://github.com/topjohnwu/Magisk)
   - ~~[Magisk](https://github.com/HuskyDG/magisk-files/)~~
@@ -23,61 +24,11 @@ Waydroid Helper is a PyGObject application for configuring Waydroid, managing ke
 
 ## Installation
 
-### Arch
+[Install from Open Build Service](https://software.opensuse.org/download.html?project=home%3ACuteNeko%3Awaydroid-helper&package=waydroid-helper)
 
-For Arch users, Waydroid Helper is available in the AUR:
-```
-yay -S waydroid-helper
-```
-
-### Debian
-
-##### For **Debian Unstable** run the following:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Unstable/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Unstable/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-##### For **Debian Testing** run the following
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Testing/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Testing/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-##### For **Debian 12** run the following:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_12/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_12/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-##### For **Debian 13** run the following:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_13/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_13/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
+Available for openSUSE Tumbleweed, Fedora, Mageia, Debian, Ubuntu, Raspbian and Arch Linux.
 
 ### Fedora
-
-```
-sudo dnf copr enable cuteneko/waydroid-helper
-sudo dnf install waydroid-helper
-```
 
 Additional packages required for the Key Mapper (not pulled in by the DNF package):
 
@@ -85,99 +36,42 @@ Additional packages required for the Key Mapper (not pulled in by the DNF packag
 - `python3-aiofiles` and `python3-httpx`: Python modules missing from DNF dependencies
 - `android-tools`: provides ADB, required for the Key Mapper to communicate with Waydroid; without it the Key Mapper silently fails
 
-### Ubuntu
-
-```
-sudo add-apt-repository ppa:ichigo666/ppa
-echo -e "Package: python3-pywayland\nPin: origin \"ppa.launchpadcontent.net\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-ichigo666-ppa.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-### Installing from releases
+### Installing from Releases
 1. Go to the [releases](https://github.com/waydroid-helper/waydroid-helper/releases) page
-2. Download the package for your distribution
+2. Download the appropriate package for your distribution
 3. Install the package
 
-### Manual build and installation
+### Experimental Casilda window
 
-Install the dependencies and build the project with Meson.
+Choose **Try embedded window** in the instance's **Key Mapper** group to use Android and its key mappings in the same window. You can also run `waydroid-helper --emulator`. If the default session is already running, the window asks before restarting it. Closing the window stops the session it started.
 
-#### Arch, Manjaro, and EndeavourOS based distributions
-1. Install dependencies:
+The embedded window uses a pinned revision of [Waydroid Helper’s Casilda fork](https://github.com/waydroid-helper/casilda), based on [upstream Casilda](https://gitlab.gnome.org/jpu/casilda) 1.6.0.
 
-    ```bash
-    sudo pacman -S gtk4 libadwaita meson ninja
-    ```
+Meson enables the embedded window when it can build Casilda with Meson 1.8+, GTK 4.24+, wlroots 0.20 and GObject Introspection. Gamepad input in that window uses [Waydroid Helper’s libmanette fork](https://github.com/waydroid-helper/libmanette), based on [GNOME libmanette](https://gitlab.gnome.org/GNOME/libmanette) 0.2.13. It is enabled when libevdev, libgudev and hidapi-hidraw are also available. The interface shows the features included in the installed package.
 
+Both Meson options, `embedded_window` and `gamepad`, default to `auto`. Use `enabled` to require a feature or `disabled` to omit it.
 
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
+To rebuild an existing installation:
 
-#### Debian and Ubuntu based distributions
-1. Install dependencies:
+```sh
+meson setup --reconfigure build --prefix=/usr
+meson compile -C build
+sudo meson install -C build --no-rebuild
+```
 
-    ```bash
-    sudo apt install libgtk-4-1 libgtk-4-dev libadwaita-1-dev libadwaita-1-0 libgirepository1.0-dev gcc libcairo2-dev pkg-config python3-dev gir1.2-gtk-4.0 gir1.2-adw-1 gettext ninja-build fakeroot libdbus-1-dev desktop-file-utils software-properties-common -y
-    ```
+### Manual Build and Installation
 
+For manual installation, you'll need to install the dependencies and build the project using Meson.
 
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install meson
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
-
-#### RHEL, Fedora and Rocky based distributions
-1. Install dependencies:
-
-    ```bash
-    sudo dnf install gtk4 gtk4-devel libadwaita libadwaita-devel gobject-introspection-devel gcc cairo-devel pkgconf-pkg-config python3-devel gobject-introspection gtk4-devel libadwaita-devel gettext ninja-build fakeroot dbus-devel desktop-file-utils -y
-    ```
-
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install meson
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
+```bash
+git clone https://github.com/waydroid-helper/waydroid-helper.git
+cd waydroid-helper
+python3 -m venv .venv
+source .venv/bin/activate
+pip install meson -r requirements.txt
+meson setup --prefix /usr build
+sudo ninja -C build install
+```
 
 ## Screenshots
 
@@ -188,18 +82,18 @@ Install the dependencies and build the project with Meson.
 
 ## Documentation
 
-- [Key mapping guide](docs/KEY_MAPPING.md) explains how to control Android apps and games with a keyboard and mouse.
+- **[Key Mapping Guide](docs/KEY_MAPPING.md)**: Comprehensive guide for using the key mapping system to control Android apps and games with keyboard and mouse
 
 ## Troubleshooting
 
-### Shared folders not working
-Enable the systemd services:
+### Shared Folders not working
+Enable systemd service
 ```
 systemctl --user enable waydroid-monitor.service --now
 sudo systemctl enable waydroid-mount.service --now
 ```
 
-For AppImage builds, copy the D-Bus configuration files and systemd unit files to the system paths below:
+For AppImage users, you need to manually copy the D-Bus configuration files and systemd unit files to their respective system locations to enable proper functionality. Here's the suggested file structure:
 
 ```
 usr
@@ -218,16 +112,18 @@ usr
 
 ```
 ### Waydroid fails to start after installing MicroG or GApps
-If Waydroid fails to start after installing MicroG or GApps:
+If you encounter issues with waydroid not starting after installing microg or gapps, try the following solutions:
 
-1. **Use a vanilla image.** Verify that Waydroid uses the vanilla system image instead of the GApps image.
-2. **Reset Waydroid data.** If the problem persists, remove `~/.local/share/waydroid/data` and run `sudo waydroid init -f`. This deletes all Waydroid user data, so back up your files first.
+1. **Ensure vanilla image usage**: Confirm that you are using a vanilla image instead of a gapps version
+2. **Complete data reset**: If the above methods still don't resolve the issue, completely remove the `~/.local/share/waydroid/data` directory and re-run `sudo waydroid init -f`. **Note**: This operation will delete all waydroid data, so please ensure you have backed up any important information.
 
 ### ZygiskNext / ReZygisk not working
 
-ZygiskNext and ReZygisk use SuperCall, a kernel IOCTL interface installed through a reboot kprobe hook. Waydroid's default seccomp profile blocks the `reboot` syscall, which prevents SuperCall initialization.
+In some cases, ZygiskNext or ReZygisk may fail to function inside Waydroid.
 
-Remove the `reboot` rule from the Waydroid seccomp profile and apply the change:
+These modules rely on SuperCall, a kernel-side IOCTL interface installed through a reboot kprobe hook. Waydroid's default seccomp profile blocks the reboot syscall, which prevents the SuperCall interface from being initialized.
+
+Remove the reboot rule from the Waydroid seccomp configuration and then apply the change:
 
 ```
 sudo sed -i '/reboot/d' /usr/lib/waydroid/data/configs/waydroid.seccomp
@@ -236,6 +132,6 @@ sudo waydroid upgrade -o
 
 ## Credits
 
-Thanks to the [scrcpy](https://github.com/Genymobile/scrcpy) project. Waydroid Helper uses `scrcpy-server` to inject input events for key mapping.
+Special thanks to the [scrcpy](https://github.com/Genymobile/scrcpy) project. This project utilizes scrcpy's server component to enable seamless control of Android devices within Waydroid. The robust communication protocol and device interaction capabilities provided by scrcpy form the foundation of our key mapping features.
 
 
