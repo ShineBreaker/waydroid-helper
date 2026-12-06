@@ -8,6 +8,8 @@ waydroid-helper is a PyGObject (GTK4 + libadwaita) desktop app for configuring
 Waydroid, managing key mappings, and installing extensions. It ships as:
 
 - a main GUI process (`waydroid-helper`)
+- an optional embedded window process (`waydroid-helper --emulator`) that hosts
+the Casilda view and gamepad mapping inside the management window
 - a separate key mapper overlay process, spawned with `multiprocessing` using the
   `spawn` start method, so it needs the locale and GSettings state set up
   independently
@@ -25,27 +27,25 @@ The build system is Meson. `meson.build` wires the `po/`, `data/`, `dbus/`,
 ```bash
 meson setup --prefix /usr build
 ninja -C build install
-meson test -C build          # runs pytest over tests/
 ```
 
-`meson test` shells out to `pytest`, so `pytest -q tests` works too.
+Upstream deleted the test suite and the `meson test` target in 0.3.0; this
+fork follows that. There is no automated test step. Verify a change by building
+it and running the app, and keep these cheap checks clean:
+
+```bash
+python3 -m compileall -q waydroid_helper
+bash -n waydroid_helper/waydroid-cli.in
+```
 
 Dependencies for a dev checkout: GTK4, libadwaita, PyGObject 3.50, pycairo,
 pywayland, dbus-python, aiofiles, httpx, PyYAML, gettext, meson, ninja.
 
-### Running tests without a display
+## Controller layering
 
-`tests/conftest.py` stubs out `waydroid_helper.controller` and
-`waydroid_helper.util` before importing controller internals, so unit tests
-never create a window, start the log listener process, or need a display
-server. Keep new tests inside that constraint: if a test needs a widget, use a
-fake object (see `tests/controller/test_widget_transparency_controller.py` for
-the pattern) instead of instantiating GTK.
-
-## Architecture rules the tests enforce
-
-`tests/controller/test_controller_architecture_boundaries.py` is the executable
-spec for the controller's layering. Read it before restructuring.
+The controller's layering is a convention, not test-enforced: the suite that
+checked it (including `test_controller_architecture_boundaries.py`) was removed
+upstream. Keep these boundaries when restructuring.
 
 - **No global screen state.** The controller reads geometry from
   `ScreenGeometry`, never from `ScreenInfo` or a `_screen_info` attribute.
@@ -98,8 +98,8 @@ silently does not ship.
   `waydroid_helper/meson.build`.
 - Translatable Python source or `.ui` file: also add it to `po/POTFILES`.
   A file missing from `POTFILES` produces no translation entries.
-- New locale: add it to `po/LINGUAS`, and add the `.mo` path to the `%files`
-  list in `waydroid-helper.spec`.
+- New locale: add it to `po/LINGUAS`. `waydroid-helper.spec` collects installed
+  catalogs with `%find_lang`, so no per-locale `.mo` entry is needed there.
 
 ## Internationalization
 
@@ -189,8 +189,8 @@ persistent settings follow the same pattern:
 
 1. Add the key to `data/com.jaoushingan.WaydroidHelper.gschema.xml`.
 2. Add a `SettingsBinding` to the relevant group in `RootConfig`.
-3. Add the key to `DEFAULT_SETTINGS` and `SETTING_TYPES` in
-   `tests/config/test_root_config_gsettings.py`.
+3. Read it back through `RootConfig` rather than `Gio.Settings` directly, so
+   the binding tables stay the single source of truth.
 
 The old JSON config file under `~/.config/waydroid-helper/` is read exactly
 once, for migration, and never written.
@@ -238,7 +238,9 @@ Do not push. The user decides when to publish.
 Meson build. The version lives in `meson.build`; keep `debian/changelog` in
 step when it changes.
 
-`.github/workflows/release.yml` builds the AppImage on tag push and
-`.github/workflows/obs.yml` uploads Debian packages to OBS on `main`. Both
-call `appimage/build.sh`, which needs `meson`, `ninja`, `cmake`, and network
-access to fetch android-tools.
+`.github/workflows/release.yml` builds the AppImage and the Flatpak on tag
+push, and `.github/workflows/obs.yml` uploads Debian packages to OBS on `main`.
+`appimage/build.sh` installs into a throwaway tree and packages it with
+PyInstaller (`appimage/build.py`); it needs `meson`, `ninja`, `rsvg-convert`,
+`fakeroot` and the host's `adb`. `flatpak/build.sh` builds the Flatpak from
+`flatpak/`.
