@@ -18,6 +18,9 @@ resolve_user_home() {
     if [ -n "${PKEXEC_UID:-}" ]; then
         target_home=$(getent passwd "$PKEXEC_UID" 2>/dev/null | cut -d: -f6)
     fi
+    if [ -z "$target_home" ] && [ -n "${SUDO_UID:-}" ]; then
+        target_home=$(getent passwd "$SUDO_UID" 2>/dev/null | cut -d: -f6)
+    fi
     if [ -z "$target_home" ] && [ -n "${SUDO_USER:-}" ]; then
         target_home=$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)
     fi
@@ -51,6 +54,27 @@ else
 fi
 OVERLAY_DIR="$VAR_DIR/overlay"
 OVERLAY_RW_DIR="$VAR_DIR/overlay_rw"
+
+# pkexec 与 sudo 都会重置 PATH，Guix 等 FHS-free 发行版上 waydroid 也可能不在
+# 默认查找路径里。先取会话传入的绝对路径，再退到常见安装位置。
+WAYDROID_BIN="$(command -v waydroid 2>/dev/null || true)"
+if [ -z "$WAYDROID_BIN" ]; then
+    for candidate in \
+        "${GUIX_PROFILE:-$USER_HOME/.guix-profile}/bin/waydroid" \
+        "/run/current-system/profile/bin/waydroid" \
+        "$USER_HOME/.guix-home/profile/bin/waydroid" \
+        /home/*/.guix-profile/bin/waydroid \
+        "/usr/bin/waydroid" \
+        "/usr/local/bin/waydroid"; do
+        if [ -x "$candidate" ]; then
+            WAYDROID_BIN="$candidate"
+            break
+        fi
+    done
+fi
+WAYDROID_BIN="${WAYDROID_BIN:-waydroid}"
+# 脚本其余部分按 `waydroid ...` 调用，统一指向解析到的二进制。
+waydroid() { "$WAYDROID_BIN" "$@"; }
 
 function get_android_id {
     waydroid shell -- sh -c "am start -a android.settings.ADD_ACCOUNT_SETTINGS"
