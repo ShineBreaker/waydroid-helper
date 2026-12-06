@@ -269,6 +269,12 @@ msgid ""
 "work, you need to have <a href='https://bindfs.org/'>bindfs</a> installed."
 msgstr ""
 
+#: waydroid_helper/shared_folder.py:420
+msgid ""
+"Shared folders require the systemd services waydroid-monitor.service and "
+"waydroid-mount.service, which this system does not provide."
+msgstr ""
+
 #. Red colored text for architecture error
 #: waydroid_helper/available_version_page.py:84
 msgid "Incompatible Arch"

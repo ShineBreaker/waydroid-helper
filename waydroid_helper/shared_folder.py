@@ -412,7 +412,18 @@ class SharedFoldersWidget(Adw.PreferencesGroup):
                 logger.error(
                     f"Could not find {monitor_service_name} or {mount_service_name}"
                 )
-                self.hide()
+                # 没有 systemd 的系统（Guix 等）没有这两个 unit。把入口留在
+                # 界面上并说明原因，比 hide() 掉整页更符合预期：用户至少能
+                # 看到功能存在、缺的是什么。
+                self.set_description(
+                    _(
+                        "Shared folders require the systemd services "
+                        "waydroid-monitor.service and waydroid-mount.service, "
+                        "which this system does not provide."
+                    )
+                )
+                self.add_button.set_sensitive(False)
+                self.state = SharedFoldersState.INITIALIZED
                 return
 
         authorized_pairs: list[tuple[str, str]] = []
