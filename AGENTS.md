@@ -221,14 +221,12 @@ before writing.
 - `# pyright: ...` pragmas at the top of a file suppress type-checker noise.
   Add one rather than scattering ignores.
 
-## Commit conventions
+## Publishing
 
-Commit messages follow the global `~/.config/git/gitmessage` types: `feat`,
-`fix`, `refactor`, `perf`, `style`, `chore`, `build`, `ci`, `docs`, `test`,
-`revert`. Use the scoped form `type(scope): subject` where a scope applies.
-
-AI-assisted commits carry an `Assisted-by:` trailer naming the agent and
-model. `Co-authored-by:` is reserved for human co-authors.
+提交信息的类型、骨架与长度上限由系统全局配置决定：`git config
+commit.template` 指向 `~/.config/git/gitmessage`，`core.hooksPath` 指向
+`~/.config/git/hooks`。仓库不重复这些规则——要改提交规范就改 dotfiles 里的
+`config/git/`，别在这个仓库里再维护一份。
 
 Do not push. The user decides when to publish.
 
