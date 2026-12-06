@@ -96,7 +96,7 @@ in the sdist.")
 (define-public waydroid-helper
   (package
     (name "waydroid-helper")
-    (version "0.2.9")
+    (version "0.3.1")
     (source
      (local-file (dirname (current-filename)) "waydroid-helper-src"
                  #:recursive? #t
@@ -128,9 +128,7 @@ in the sdist.")
                                 "-Dsystemd-user-unit-dir="
                                 "-Ddbus-service-dir="
                                 "-Ddbus-policy-dir=")
-      ;; Guix 构建容器无图形栈，pytest 用例要 import Gtk typelib，
-      ;; 且 meson test 会重置环境变量导致 GI_TYPELIB_PATH 失效，
-      ;; 故构建侧跳过测试；测试用 guix shell + pytest 在源码树单独跑
+      ;; 上游已删除测试套件与 meson test 目标，构建侧无需再跳过测试。
       #:tests? #f
       #:phases
       #~(let ((py-site
