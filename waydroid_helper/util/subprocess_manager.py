@@ -3,8 +3,21 @@ import asyncio
 from dataclasses import dataclass, field
 from collections import deque
 import os
+import sys
 import shlex
 from typing import TypedDict
+
+from .host import system_command
+
+
+async def launch_helper(*args: str) -> asyncio.subprocess.Process:
+    if getattr(sys, "frozen", False):
+        launcher = [os.environ.get("APPIMAGE") or sys.executable]
+    else:
+        launcher = [sys.executable, os.path.abspath(sys.argv[0])]
+    env = os.environ.copy()
+    env.pop("WAYDROID_HELPER_EMULATOR", None)
+    return await asyncio.create_subprocess_exec(*launcher, *args, env=env)
 
 
 class SubprocessResult(TypedDict):
@@ -188,7 +201,7 @@ class SubprocessManager:
                 env=env_vars,
                 preexec_fn=os.setsid if flag else None,
             )
-        command_list = shlex.split(command)
+        command_list = system_command(shlex.split(command))
         return await asyncio.create_subprocess_exec(
             *command_list,
             stdout=asyncio.subprocess.PIPE,

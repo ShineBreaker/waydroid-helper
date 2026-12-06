@@ -9,6 +9,7 @@ from gettext import gettext as _
 import gi
 
 from waydroid_helper.config.models import RootConfig
+from waydroid_helper.host_integration import require_host_components
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -92,34 +93,20 @@ class GeneralPage(Gtk.Box):
     @Gtk.Template.Callback()
     def on_status_row_activated(self, row: Adw.ActionRow):
         """Handle status row click to navigate to instance details"""
-        if self._navigation_view:
+        self.open_instance_details()
 
-            # Check if detail page already exists
-            detail_page_tag = "instance_detail"
-            existing_page = self._navigation_view.find_page(detail_page_tag)
-
-            if existing_page is None:
-                # Create new detail page - page instances will be created internally
-                detail_page = InstanceDetailPage(
-                    self.waydroid,
-                    self._navigation_view,
-                    self.config
-                )
-                detail_page.set_tag(detail_page_tag)
-                self._navigation_view.add(detail_page)
-
-                # Set app instance if available
-                root = self.get_root()
-                if root and hasattr(root, 'get_application'):
-                    app = root.get_application()
-                    if app:
-                        detail_page.set_app(app)
-            else:
-                # 如果页面已存在，确保它是最新的状态
-                detail_page = existing_page
-
-            # Navigate to detail page
-            self._navigation_view.push_by_tag(detail_page_tag)
+    def open_instance_details(self):
+        view = self._navigation_view
+        tag = "instance_detail"
+        detail = view.find_page(tag)
+        if detail is None:
+            detail = InstanceDetailPage(self.waydroid, view, self.config)
+            detail.set_tag(tag)
+            view.add(detail)
+            detail.set_app(self.get_root().get_application())
+        if detail not in view.get_navigation_stack():
+            view.push_by_tag(tag)
+        return detail
 
     def _get_app_instance(self):
         """Get application instance with delay"""
@@ -175,6 +162,8 @@ class GeneralPage(Gtk.Box):
         self._task.create_task(self.waydroid.show_full_ui())
 
     async def __on_start_upgrade_offline_clicked(self):
+        if not await require_host_components(self.get_root()):
+            return
         old = self.waydroid.state
         self._disable_buttons()
         await self.waydroid.upgrade(True)

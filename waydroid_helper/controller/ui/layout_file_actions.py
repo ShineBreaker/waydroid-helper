@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import os
 from gettext import gettext as _
+from pathlib import Path
 from typing import Callable
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gtk
 
 from waydroid_helper.compat_widget.file_dialog import FileDialog
+from waydroid_helper.util.host import host_config_dir
+from waydroid_helper.util.log import logger
 
 
 class LayoutFileActions:
@@ -52,6 +55,15 @@ class LayoutFileActions:
         if success and file_path:
             callback(file_path)
 
+    def saved_layouts(self) -> list[Path]:
+        try:
+            folder = Path(self._default_layouts_dir())
+            return sorted((p for p in folder.glob("*.json") if p.is_file()),
+                          key=lambda path: path.stem.casefold())
+        except OSError as error:
+            logger.warning("Cannot list saved layouts: %s", error)
+            return []
+
     def _json_filter(self) -> Gtk.FileFilter:
         json_filter = Gtk.FileFilter()
         json_filter.set_name(_("JSON files"))
@@ -59,7 +71,7 @@ class LayoutFileActions:
         return json_filter
 
     def _default_layouts_dir(self) -> str:
-        config_dir = os.getenv("XDG_CONFIG_HOME", GLib.get_user_config_dir())
+        config_dir = host_config_dir()
         layouts_dir = os.path.join(config_dir, "waydroid-helper", "layouts")
         os.makedirs(layouts_dir, exist_ok=True)
         return layouts_dir

@@ -23,161 +23,107 @@ Waydroid Helper is a PyGObject application for configuring Waydroid, managing ke
 
 ## Installation
 
-### Arch
+Install and initialize Waydroid on the host before using Waydroid Helper.
 
-For Arch users, Waydroid Helper is available in the AUR:
+### 1. Package Manager (Open Build Service)
+
+Native packages are available for **openSUSE Tumbleweed, Fedora, Mageia, Debian, Ubuntu, Raspbian, and Arch Linux**, and include all required host components automatically.
+
+1. Open the [Open Build Service download page](https://software.opensuse.org/download.html?project=home%3ACuteNeko%3Awaydroid-helper&package=waydroid-helper).
+2. Select your distribution.
+3. Follow the instructions on the page to add the repository and run the corresponding commands for your package manager to install `waydroid-helper`.
+
+### 2. Flatpak
+
+The Flatpak bundle runs in the GNOME 51 sandbox and includes the embedded Casilda window and gamepad support out of the box.
+
+#### Install the Flatpak bundle
+
+1. Download `com.jaoushingan.WaydroidHelper-<arch>.flatpak` (`x86_64` or `aarch64`) from [GitHub Releases](https://github.com/waydroid-helper/waydroid-helper/releases).
+2. Configure Flathub (for the GNOME runtime) and install the bundle from your download directory:
+
+   ```sh
+   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+   flatpak install --user "./com.jaoushingan.WaydroidHelper-$(flatpak --default-arch).flatpak"
+   ```
+
+3. Launch Waydroid Helper from your application menu or with:
+
+   ```sh
+   flatpak run com.jaoushingan.WaydroidHelper
+   ```
+
+#### Install the host package (`waydroid-helper-host.tar.gz`)
+
+Privileged CLI operations (such as installing or removing extensions) and shared folders require host components (`waydroid-cli`, polkit policy, D-Bus mount service, and systemd user monitor).
+
+> **Note**: If a matching native `waydroid-helper` package is already installed via your distribution's package manager, it already provides these files—do not extract the host archive over package-managed paths.
+
+On a writable systemd host with Waydroid, polkit, Python 3, `dbus-python`, PyGObject, `bindfs`, and `e2fsprogs` installed:
+
+1. Download `waydroid-helper-host.tar.gz` from the same [GitHub Releases](https://github.com/waydroid-helper/waydroid-helper/releases) page, **or** extract the bundled copy from the installed Flatpak:
+
+   ```sh
+   flatpak run --command=cat com.jaoushingan.WaydroidHelper \
+       /app/share/waydroid-helper/waydroid-helper-host.tar.gz > waydroid-helper-host.tar.gz
+   ```
+
+2. Extract the archive to `/` and enable the host services (you can inspect its contents first with `tar -tzf waydroid-helper-host.tar.gz`):
+
+   ```sh
+   sudo tar -xzf waydroid-helper-host.tar.gz -C /
+   sudo systemctl daemon-reload
+   sudo systemctl try-restart waydroid-mount.service
+   systemctl --user daemon-reload
+   systemctl --user enable waydroid-monitor.service
+   systemctl --user restart waydroid-monitor.service
+   ```
+
+For building the Flatpak from source and details on sandbox permissions, see the [Flatpak build and installation guide](flatpak/README.md).
+
+### 3. AppImage
+
+1. Download the `.AppImage` file for your architecture (`x86_64` or `aarch64`) from [GitHub Releases](https://github.com/waydroid-helper/waydroid-helper/releases).
+2. Make it executable and run it (replace the filename with the file you downloaded):
+
+   ```sh
+   chmod +x ./waydroid-helper.AppImage
+   ./waydroid-helper.AppImage
+   ```
+
+> **Note**: To use shared folders with the AppImage, you need to manually set up the D-Bus and systemd service files on the host. See [Shared Folders not working](#shared-folders-not-working).
+
+### 4. Manual Build and Installation
+
+Install the required system and build dependencies (GTK 4, libadwaita, VTE for GTK 4, PyGObject, Meson, Ninja, gettext, adb, fakeroot, and `bindfs` for shared folders), then build and install with Meson:
+
+```sh
+git clone https://github.com/waydroid-helper/waydroid-helper.git
+cd waydroid-helper
+python3 -m venv .venv
+source .venv/bin/activate
+pip install meson -r requirements.txt
+meson setup --prefix /usr build
+sudo ninja -C build install
 ```
-yay -S waydroid-helper
+
+Both Meson options, `embedded_window` and `gamepad`, default to `auto`. Pass `-Dembedded_window=enabled` or `-Dgamepad=enabled` to require a feature, or `disabled` to omit it (see [Experimental Casilda Window](#experimental-casilda-window)).
+
+To rebuild an existing installation:
+
+```sh
+meson setup --reconfigure build --prefix=/usr
+meson compile -C build
+sudo meson install -C build --no-rebuild
 ```
 
-### Debian
+## Experimental Casilda Window
 
-##### For **Debian Unstable** run the following:
+Choose **Try embedded window** in the instance's **Key Mapper** group to use Android and its key mappings in the same window. You can also run `waydroid-helper --emulator`. If the default session is already running, the window asks before restarting it. Closing the window stops the session it started.
 
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Unstable/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Unstable/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
+The embedded window uses a pinned revision of [Waydroid Helper’s Casilda fork](https://github.com/waydroid-helper/casilda), based on [upstream Casilda](https://gitlab.gnome.org/jpu/casilda) 1.6.0.
 
-##### For **Debian Testing** run the following
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_Testing/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_Testing/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-##### For **Debian 12** run the following:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_12/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_12/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-##### For **Debian 13** run the following:
-
-```
-echo 'deb http://download.opensuse.org/repositories/home:/CuteNeko:/waydroid-helper/Debian_13/ /' | sudo tee /etc/apt/sources.list.d/home:CuteNeko:waydroid-helper.list
-curl -fsSL https://download.opensuse.org/repositories/home:CuteNeko:waydroid-helper/Debian_13/Release.key | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/home_CuteNeko_waydroid-helper.gpg > /dev/null
-echo -e "Package: python3-pywayland\nPin: origin \"download.opensuse.org\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-pywayland.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-### Fedora
-
-```
-sudo dnf copr enable cuteneko/waydroid-helper
-sudo dnf install waydroid-helper
-```
-
-Additional packages required for the Key Mapper (not pulled in by the DNF package):
-
-- `vte291-gtk4`: GTK4-compatible VTE terminal widget (the app references `Vte 3.91`)
-- `python3-aiofiles` and `python3-httpx`: Python modules missing from DNF dependencies
-- `android-tools`: provides ADB, required for the Key Mapper to communicate with Waydroid; without it the Key Mapper silently fails
-
-### Ubuntu
-
-```
-sudo add-apt-repository ppa:ichigo666/ppa
-echo -e "Package: python3-pywayland\nPin: origin \"ppa.launchpadcontent.net\"\nPin-Priority: 1001" | sudo tee /etc/apt/preferences.d/99-ichigo666-ppa.pref
-sudo apt update
-sudo apt install waydroid-helper
-```
-
-### Installing from releases
-1. Go to the [releases](https://github.com/waydroid-helper/waydroid-helper/releases) page
-2. Download the package for your distribution
-3. Install the package
-
-### Manual build and installation
-
-Install the dependencies and build the project with Meson.
-
-#### Arch, Manjaro, and EndeavourOS based distributions
-1. Install dependencies:
-
-    ```bash
-    sudo pacman -S gtk4 libadwaita meson ninja
-    ```
-
-
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
-
-#### Debian and Ubuntu based distributions
-1. Install dependencies:
-
-    ```bash
-    sudo apt install libgtk-4-1 libgtk-4-dev libadwaita-1-dev libadwaita-1-0 libgirepository1.0-dev gcc libcairo2-dev pkg-config python3-dev gir1.2-gtk-4.0 gir1.2-adw-1 gettext ninja-build fakeroot libdbus-1-dev desktop-file-utils software-properties-common -y
-    ```
-
-
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install meson
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
-
-#### RHEL, Fedora and Rocky based distributions
-1. Install dependencies:
-
-    ```bash
-    sudo dnf install gtk4 gtk4-devel libadwaita libadwaita-devel gobject-introspection-devel gcc cairo-devel pkgconf-pkg-config python3-devel gobject-introspection gtk4-devel libadwaita-devel gettext ninja-build fakeroot dbus-devel desktop-file-utils -y
-    ```
-
-2. Clone the repository:
-    ```
-    git clone https://github.com/waydroid-helper/waydroid-helper.git
-    cd waydroid-helper
-    ```
-3. Build and install using Meson:
-    ```
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install meson
-    pip install -r requirements.txt
-    meson setup --prefix /usr build
-    sudo ninja -C build install
-    
-    # Uninstall waydroid helper
-    # sudo ninja -C build uninstall
-    ```
+Meson enables the embedded window when it can build Casilda with Meson 1.8+, GTK 4.24+, wlroots 0.20 and GObject Introspection. Gamepad input in that window uses [Waydroid Helper’s libmanette fork](https://github.com/waydroid-helper/libmanette), based on [GNOME libmanette](https://gitlab.gnome.org/GNOME/libmanette) 0.2.13. It is enabled when libevdev, libgudev and hidapi-hidraw are also available. The Flatpak bundle includes both features out of the box, and the interface shows the features included in the installed package.
 
 ## Screenshots
 
@@ -192,9 +138,25 @@ Install the dependencies and build the project with Meson.
 
 ## Troubleshooting
 
-### Shared folders not working
-Enable the systemd services:
+### ADB shows unauthorized and the prompt disappears in Waydroid
+
+If `adb devices` lists your Waydroid instance as `unauthorized`, look in the **Waydroid Android window** for **Allow USB debugging?** and select **Allow**. Android uses this wording for TCP connections too.
+
+On Waydroid running inside Droidspaces (Android 13 / LineageOS 20), the prompt can close before you can select **Allow**. In the affected setup, `adbd` listens on TCP port 5555 while `service.adb.tcp.port` is empty. SystemUI then handles the request as a USB connection and dismisses the prompt as soon as it receives the host kernel’s USB disconnected state. Trusted keys still work, while keys awaiting approval remain `unauthorized`. [SystemUI authorization dialog source](https://github.com/LineageOS/android_frameworks_base/blob/lineage-20.0/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java)
+
+In the **Linux terminal that runs Waydroid** (inside the Linux container for Droidspaces), use `sudo waydroid shell -- logcat -d -s UsbDebuggingActivity` to check the log. If it shows `USB disconnected, notifying service` when the prompt closes, keep the Waydroid window open, set the TCP port explicitly and reconnect the instance. Replace the example IP with the instance address from `waydroid status`.
+
+```sh
+sudo waydroid shell -- setprop service.adb.tcp.port 5555
+adb disconnect 192.168.240.112:5555
+adb connect 192.168.240.112:5555
 ```
+
+Select **Allow** in Waydroid, then run `adb devices`. The instance should now show `device`. The port setting lasts until Android restarts. Repeat these steps if the same problem recurs.
+
+### Shared Folders not working
+Enable systemd service
+```sh
 systemctl --user enable waydroid-monitor.service --now
 sudo systemctl enable waydroid-mount.service --now
 ```
@@ -217,6 +179,22 @@ usr
     │       └── id.waydro.Mount.service
 
 ```
+
+#### The host shows a mount but Android still shows an empty folder
+
+Waydroid recursively bind-mounts its data directory at `/data` when the container starts. Helper mounts shared folders later, once it knows the active Android user. If the host mount containing the target's parent is `private`, Linux keeps that later mount in the host's mount namespace. Helper can report success while Android still sees the original directory. [Linux mount propagation](https://docs.kernel.org/filesystems/sharedsubtree.html)
+
+With Waydroid running, run these read-only checks in the Linux terminal that runs Waydroid. This example uses Android user `0` and the `Download` folder. Adjust both paths for your configured share.
+
+```sh
+media="${XDG_DATA_HOME:-$HOME/.local/share}/waydroid/data/media/0"
+sudo findmnt --target "$media" --output TARGET,PROPAGATION
+sudo findmnt --mountpoint "$media/Download" --output TARGET,FSTYPE
+sudo waydroid shell -- cat /proc/self/mountinfo | awk '$5 == "/data/media/0/Download"'
+```
+
+If the first `findmnt` shows `private`, the second shows `fuse.bindfs`, and the Android check prints nothing, the share is mounted on the host only.
+
 ### Waydroid fails to start after installing MicroG or GApps
 If Waydroid fails to start after installing MicroG or GApps:
 
@@ -229,7 +207,7 @@ ZygiskNext and ReZygisk use SuperCall, a kernel IOCTL interface installed throug
 
 Remove the `reboot` rule from the Waydroid seccomp profile and apply the change:
 
-```
+```sh
 sudo sed -i '/reboot/d' /usr/lib/waydroid/data/configs/waydroid.seccomp
 sudo waydroid upgrade -o
 ```

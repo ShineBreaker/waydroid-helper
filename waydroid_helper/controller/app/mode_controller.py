@@ -44,7 +44,8 @@ class ModeController:
         if new_mode == self.MAPPING_MODE:
             self.clear_selections()
             mode_text = _("Mapping Mode (F1: Switch Mode)")
-            self.notify(mode_text)
+            if self.window.get_mapped():
+                self.notify(mode_text)
             self.window.set_title(f"{APP_TITLE} - {mode_text}")
             self.window.set_cursor_from_name("default")
             return

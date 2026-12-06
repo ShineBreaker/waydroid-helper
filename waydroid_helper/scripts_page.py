@@ -7,6 +7,7 @@
 from gettext import gettext as _
 import os
 import json
+import shlex
 import shutil
 import stat
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 import gi
 
 from waydroid_helper.util import logger
+from waydroid_helper.util.host import FLATPAK, build_script_command
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -304,9 +306,13 @@ class TerminalWidget(Gtk.Box):
     
     def run_command(self, command: str):
         completion_msg = _("Script execution completed. You can close this window.")
-        full_command = f"clear; {command}; echo '{completion_msg}'; exit"
-        # Guix 等发行版没有 /bin/bash；fallback 用 POSIX 保证存在的 /bin/sh
-        shell = os.environ.get("SHELL", shutil.which("bash") or "/bin/sh")
+        full_command = f"clear; {command}; echo {shlex.quote(completion_msg)}; exit"
+        # Flatpak 运行时保证有 /bin/bash；其余环境（Guix 等 FHS-free 发行版）
+        # 先看会话的 $SHELL，再退到能找得到的 bash，最后才用 POSIX 的 /bin/sh。
+        if FLATPAK:
+            shell = "/bin/bash"
+        else:
+            shell = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
 
         env_vars = os.environ.copy()
         env_vars["PATH"] = f"/usr/bin:/bin:{os.environ.get('PATH','')}"
@@ -449,10 +455,7 @@ class ScriptsPage(Gtk.Box):
                     _("Script executable not found: {}").format(script_info.entry_path))
                 return
             
-            if script_info.command:
-                command = script_info.command
-            else:
-                command = executable_path
+            command = build_script_command(executable_path, script_info.command)
             
             terminal_window = TerminalWindow(script_info.name, parent_window=self.get_root())
             terminal_window.present()

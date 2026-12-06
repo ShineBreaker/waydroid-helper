@@ -11,12 +11,14 @@ managing state or emitting events. It's a pure interface to Waydroid functionali
 import asyncio
 import configparser
 import copy
+import shlex
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from gi.repository import GLib
 from gi.repository.GObject import ParamSpec
 
+from waydroid_helper.util.host import host_command
 from waydroid_helper.util import (
     SubprocessError,
     SubprocessManager,
@@ -380,8 +382,18 @@ class ConfigManager:
             with open(cache_config_path, "w") as f:
                 self._config_cache.write(f)
             
-            # Copy to system location with pkexec
-            cmd = f"{privilege_prefix()} {os.environ['WAYDROID_CLI_PATH']} copy_to_var {cache_config_path} waydroid.cfg"
+            # Copy to system location with the configured privilege prefix
+            # (pkexec by default; WAYDROID_HELPER_PRIVILEGE can override it
+            # for sessions without a polkit agent).
+            cmd = shlex.join(
+                [
+                    *shlex.split(privilege_prefix()),
+                    os.environ["WAYDROID_CLI_PATH"],
+                    "copy_to_var",
+                    cache_config_path,
+                    "waydroid.cfg",
+                ]
+            )
             await self._subprocess.submit(cmd, flag=True, shell=False).get()
             return True
         except SubprocessError as e:
@@ -398,9 +410,12 @@ class ConfigManager:
             system_image_path = os.path.join(
                 self._config_cache.get("waydroid", "images_path"), "system.img"
             )
+            # Filter before buffering stdout: system images may contain more
+            # properties than the subprocess manager's bounded line history.
+            reader = shlex.join(host_command("debugfs", "-R", "cat /system/build.prop", system_image_path))
             result = await self._subprocess.submit(
-                f"debugfs -R 'cat /system/build.prop' {system_image_path} | grep '^ro.build.version.release=' | cut -d'=' -f2",
-                shell=True
+                reader + " | sed -n 's/^ro\\.build\\.version\\.release=//p'",
+                shell=True,
             ).get()
             return result["stdout"].strip()
         except Exception as e:

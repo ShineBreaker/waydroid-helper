@@ -1,54 +1,116 @@
 Name:           waydroid-helper
-Version:        0.2.9
+Version:        0.3.1
 Release:        0.%(date +%%Y%%m%%d.%%H)%{?dist}
 Summary:        A GUI application for Waydroid configuration and extension installation
 
 License:        GPLv3+
 URL:            https://github.com/waydroid-helper/waydroid-helper
 Source:        {{{ git_dir_pack }}}
+%global __provides_exclude_from ^%{_libdir}/waydroid-helper/.*$
+# Casilda and Manette are private. The feature conditionals below supply
+# Shumate and Rsvg only for builds that use them.
+%global __requires_exclude ^(libcasilda-1[.]0[.]so[.]1($|[(])|libwaydroid-helper-manette-0[.]2[.]so[.]0($|[(])|typelib[(](Casilda|Manette|Shumate|Rsvg)[)])
 
-%if 0%{?suse_version}
-BuildRequires:  ninja
-BuildRequires:  dbus-1-devel
-Requires:       libvte-2_91-0
-Requires:       python3-dbus-python
+# Fedora 45+ and openSUSE Tumbleweed provide GTK 4.24 and wlroots 0.20.
+%if 0%{?fedora} >= 45 || (0%{?suse_version} && !0%{?sle_version})
+%bcond_without embedded_window
 %else
-BuildRequires:  ninja-build
-BuildRequires:  dbus-devel
-Requires:       vte291-gtk4
-Requires:       python3-dbus
+%bcond_with embedded_window
 %endif
-BuildRequires:  meson
-BuildRequires:  pkgconfig
+%if %{with embedded_window}
+%bcond_without gamepad
+%else
+%bcond_with gamepad
+%endif
+
+%if %{with embedded_window}
+BuildRequires:  meson >= 1.8
 BuildRequires:  gcc
-BuildRequires:  python3-devel
-BuildRequires:  cairo-devel
-BuildRequires:  gtk4-devel
-BuildRequires:  libadwaita-devel
-BuildRequires:  gobject-introspection-devel
+BuildRequires:  pkgconfig(gtk4) >= 4.24
+BuildRequires:  pkgconfig(wlroots-0.20)
+BuildRequires:  pkgconfig(gobject-introspection-1.0)
+BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(wayland-server)
+BuildRequires:  pkgconfig(wayland-scanner)
+BuildRequires:  pkgconfig(wayland-protocols)
+BuildRequires:  pkgconfig(libdrm)
+BuildRequires:  pkgconfig(pixman-1)
+BuildRequires:  pkgconfig(xkbcommon)
+%else
+BuildArch:      noarch
+BuildRequires:  meson >= 0.62
+%endif
+%if %{with gamepad}
+BuildRequires:  pkgconfig(gudev-1.0)
+BuildRequires:  pkgconfig(libevdev)
+BuildRequires:  pkgconfig(hidapi-hidraw)
+%endif
 BuildRequires:  gettext
-BuildRequires:  systemd
+BuildRequires:  python3
 BuildRequires:  desktop-file-utils
+BuildRequires:  hicolor-icon-theme
+%if 0%{?suse_version}
+BuildRequires:  gtk4-tools
+%else
+BuildRequires:  gtk-update-icon-cache
+%endif
+BuildRequires:  pkgconfig(dbus-1)
+BuildRequires:  pkgconfig(glib-2.0)
+BuildRequires:  pkgconfig(systemd)
 
 Requires:       python3
+# Both openSUSE and Mageia expose versioned typelib() capabilities.
+# Fedora ships the same typelibs in the runtime library packages below.
+%if 0%{?suse_version} || 0%{?mageia}
+Requires:       typelib(Gtk) = 4.0
+Requires:       typelib(Adw) = 1
+Requires:       typelib(Vte) = 3.91
+%if %{with embedded_window}
+Requires:       typelib(Shumate) = 1.0
+%endif
+%if %{with gamepad}
+Requires:       typelib(Rsvg) = 2.0
+Requires:       typelib(GUdev) = 1.0
+%endif
+%else
 Requires:       gtk4
 Requires:       libadwaita
+Requires:       vte291-gtk4
+%if %{with embedded_window}
+Requires:       libshumate
+%endif
+%if %{with gamepad}
+Requires:       librsvg2
+Requires:       libgudev
+%endif
+%endif
 Requires:       waydroid
 Requires:       fakeroot
+Requires:       android-tools
+%if 0%{?suse_version}
+# Tumbleweed can install multiple Python flavors simultaneously. Its python3-*
+# aliases select modules for the interpreter used by the installed launcher.
 Requires:       python3-aiofiles
 Requires:       python3-httpx
-Requires:       python3-cairo
+Requires:       python3-pycairo
 Requires:       python3-gobject >= 3.50
+Requires:       python3-gobject-cairo
 Requires:       python3-pywayland
-
-%if 0%{?suse_version}
+Requires:       python3-cffi
 Requires:       python3-PyYAML
+Requires:       python3-dbus-python
 %else
-Requires:       python3-yaml
+Requires:       python3dist(aiofiles)
+Requires:       python3dist(httpx)
+Requires:       python3dist(pycairo)
+Requires:       python3dist(pygobject) >= 3.50
+Requires:       python3dist(pywayland)
+Requires:       python3dist(pyyaml)
+Requires:       python3dist(dbus-python)
+Requires:       python3-gobject
 %endif
-Requires:       android-tools
+# pkexec comes from polkit; the privileged helper script relies on it.
 Requires:       polkit
-
 Recommends:     bindfs
 Recommends:     cage
 
@@ -61,22 +123,39 @@ including Magisk, ARM translation, and various Google services alternatives.
 %autosetup -n %{name}
 
 %build
-%meson
-%meson_build
-
-%global debug_package %{nil}
+meson setup build --prefix=%{_prefix} --libdir=%{_libdir} --wrap-mode=nodownload \
+    -Dembedded_window=%{?with_embedded_window:enabled}%{!?with_embedded_window:disabled} \
+    -Dgamepad=%{?with_gamepad:enabled}%{!?with_gamepad:disabled}
+meson compile -C build
 
 %install
-%meson_install
+DESTDIR=%{buildroot} meson install -C build --no-rebuild
+%if %{with embedded_window}
+sh packaging/obs/install-private-casilda.sh %{buildroot} %{_libdir}
+install -Dm644 subprojects/casilda/COPYING %{buildroot}%{_datadir}/licenses/%{name}/Casilda-COPYING
+%endif
+%if %{with gamepad}
+install -Dm644 subprojects/libmanette/COPYING %{buildroot}%{_datadir}/licenses/%{name}/libmanette-COPYING
+%endif
 %find_lang %{name}
 
 %files -f %{name}.lang
 %license COPYING
+%if %{with embedded_window}
+%license %{_datadir}/licenses/%{name}/Casilda-COPYING
+%endif
+%if %{with gamepad}
+%license %{_datadir}/licenses/%{name}/libmanette-COPYING
+%endif
 %doc README.md
 
 # Binaries
 %{_bindir}/waydroid-helper
 %{_bindir}/waydroid-cli
+
+%if %{with embedded_window}
+%{_libdir}/waydroid-helper/
+%endif
 
 # Application data
 %{_datadir}/waydroid-helper/
@@ -98,13 +177,15 @@ including Magisk, ARM translation, and various Google services alternatives.
 %{_datadir}/dbus-1/system-services/id.waydro.Mount.service
 
 # Systemd services
-%{_unitdir}/waydroid-mount.service
-%{_userunitdir}/waydroid-monitor.service
+%{_prefix}/lib/systemd/system/waydroid-mount.service
+%{_prefix}/lib/systemd/user/waydroid-monitor.service
 
 %changelog
-%if 0%{?suse_version}
-* Sun Mar 08 2026 Name <ayasa0520@gmail.com>
+* Sat Dec 05 2026 Rikka <ayasa0520@gmail.com> - 0.3.1-1
+- Add Flatpak distribution and update shared folder and extension management.
+
+* Thu Dec 03 2026 Rikka <ayasa0520@gmail.com> - 0.3.0-1
+- Add the embedded Waydroid window and gamepad mapping, and update AppImage packaging.
+
+* Sun Mar 08 2026 Rikka <ayasa0520@gmail.com> - 0.2.9-1
 - Initial build
-%else
-%autochangelog
-%endif
