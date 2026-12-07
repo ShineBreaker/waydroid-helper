@@ -236,8 +236,12 @@ Do not push. The user decides when to publish.
 Meson build. The version lives in `meson.build`; keep `debian/changelog` in
 step when it changes.
 
-`.github/workflows/release.yml` builds the AppImage and the Flatpak on tag
-push, and `.github/workflows/obs.yml` uploads Debian packages to OBS on `main`.
+`.github/workflows/auto-release.yml` creates the version tag from `main`
+and dispatches `.github/workflows/release.yml`. That dispatch needs
+`actions: write` on `GITHUB_TOKEN`; a tag push made with `GITHUB_TOKEN` does
+not start `release.yml`. `release.yml` builds the AppImage and the Flatpak
+and publishes the GitHub Release. `.github/workflows/obs.yml` stays in the
+tree and remains disabled in the repository settings.
 `appimage/build.sh` installs into a throwaway tree and packages it with
 PyInstaller (`appimage/build.py`); it needs `meson`, `ninja`, `rsvg-convert`,
 `fakeroot` and the host's `adb`. `flatpak/build.sh` builds the Flatpak from

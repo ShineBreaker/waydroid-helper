@@ -1,9 +1,12 @@
 name: Auto Release
 
-# main 分支版本号（meson.build version）高于最新 tag 时自动发版：
-# 创建 tag 并通过 workflow_dispatch 调起 release.yml 构建 AppImage。
-# （GITHUB_TOKEN 触发 workflow_dispatch 属文档明确例外，不会递归；tag 直接创建 ref，
-#  push tag 事件因 GITHUB_TOKEN 不触发下游 workflow，所以靠 dispatch 显式调起。）
+# main 上的 meson.build version 比已有 tag 新时创建 tag，并用 workflow_dispatch
+# 调起 release.yml。tag 是用 GITHUB_TOKEN 直接写 ref 的，这次 push 不会触发
+# on.push.tags，所以必须显式 dispatch。
+# workflow_dispatch 是 GITHUB_TOKEN 可以开新 run 的例外，但 Actions API 要
+# actions: write。只给 contents: write 时 dispatch 返回 403
+# "Resource not accessible by integration"，tag 会留下而 Release 不会出现。
+# tag 已在、GitHub Release 还没有时不移动 tag，只补一次构建。
 
 on:
   push:
@@ -12,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: auto-release
@@ -28,37 +32,78 @@ jobs:
 
       - name: Compare version with latest tag
         id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           version=$(sed -n "s/^\s*version: '\([^']*\)'.*/\1/p" meson.build | head -1)
           [ -n "$version" ] || { echo "meson.build 里没解析到 version" >&2; exit 1; }
           tag="v$version"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          create_tag=false
+          should_release=false
 
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "tag $tag 已存在，跳过发版"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          release_err=$(mktemp)
+          if gh release view "$tag" --json tagName >/dev/null 2>"$release_err"; then
+            echo "GitHub Release $tag 已存在，跳过"
+          elif ! grep -q "release not found" "$release_err"; then
+            cat "$release_err" >&2
+            echo "查询 GitHub Release $tag 失败" >&2
+            exit 1
+          elif git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "tag $tag 已存在，但还没有 GitHub Release，补触发构建"
+            should_release=true
           else
             latest=$(git tag --list 'v*' --sort=-v:refname | head -1)
             newer=$(printf '%s\n%s\n' "$latest" "$tag" | sort -V | tail -1)
             if [ "$newer" = "$tag" ]; then
-              echo "should_release=true" >> "$GITHUB_OUTPUT"
+              echo "version $tag 高于最新 tag ${latest:-<none>}，创建 tag 并触发构建"
+              create_tag=true
+              should_release=true
             else
-              echo "tag $tag 不高于最新 tag $latest，跳过"
-              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              echo "tag $tag 不高于最新 tag ${latest:-<none>}，跳过"
             fi
           fi
+
+          {
+            echo "tag=$tag"
+            echo "create_tag=$create_tag"
+            echo "should_release=$should_release"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create tag and trigger release build
         if: steps.ver.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.ver.outputs.tag }}
+          CREATE_TAG: ${{ steps.ver.outputs.create_tag }}
         run: |
-          # 创建 tag ref（已存在则忽略）；再 dispatch release.yml 走既有构建矩阵
-          gh api \
-            --method POST /repos/{owner}/{repo}/git/refs \
-            -f ref="refs/tags/$TAG" \
-            -f sha="$GITHUB_SHA" --silent \
-            || echo "tag 已存在，继续"
+          set -euo pipefail
+          if [ "$CREATE_TAG" = "true" ]; then
+            if ! gh api \
+                --method POST /repos/{owner}/{repo}/git/refs \
+                -f ref="refs/tags/$TAG" \
+                -f sha="$GITHUB_SHA" --silent; then
+              if gh api "/repos/{owner}/{repo}/git/ref/tags/$TAG" --jq .object.sha >/dev/null; then
+                echo "tag 已存在，继续"
+              else
+                echo "创建 tag $TAG 失败" >&2
+                exit 1
+              fi
+            fi
+          else
+            echo "不移动已有 tag $TAG"
+          fi
+
+          # 已有未完成的 release.yml 时不重复 dispatch，避免两次 gh release create。
+          active=$(gh run list --workflow release.yml --limit 30 --json status \
+            --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != "0" ]; then
+            echo "release.yml 已有 ${active} 个未完成的运行，跳过本次 dispatch"
+            gh run list --workflow release.yml --limit 30 \
+              --json status,databaseId,displayTitle,url,event \
+              --jq '.[] | select(.status != "completed") | "\(.databaseId) \(.status) \(.event) \(.displayTitle) \(.url)"'
+            exit 0
+          fi
+
           gh workflow run release.yml --ref main -f tag_name="$TAG"
           echo "已触发 release.yml 构建 $TAG"
