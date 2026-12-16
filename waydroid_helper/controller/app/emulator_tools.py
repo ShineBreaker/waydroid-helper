@@ -9,8 +9,8 @@ from pathlib import Path
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from waydroid_helper.compat_widget.file_dialog import FileDialog
-from waydroid_helper.util.host import FLATPAK, host_command, host_data_dir
-from waydroid_helper.controller.app.emulator_display import device_command
+from waydroid_helper.util.host import FLATPAK, android_media_dir, app_cache_dir, host_command
+from waydroid_helper.util.adb_helper import device_command, open_device_process
 from waydroid_helper.controller.app.emulator_preferences import EmulatorPreferences
 from waydroid_helper.controller.app.emulator_location import VirtualLocation
 from waydroid_helper.util.log import logger
@@ -117,14 +117,8 @@ class EmulatorTools:
         try:
             # Capture only this Android display. The shell replaces itself with
             # screenrecord, so SIGINT targets this recording and finalizes MP4.
-            proc = await asyncio.create_subprocess_exec(
-                "adb",
-                "-s",
-                serial,
-                "shell",
-                f"echo $$; exec screenrecord {remote}",
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            proc = await open_device_process(
+                serial, "shell", f"echo $$; exec screenrecord {remote}",
             )
             line = await asyncio.wait_for(proc.stdout.readline(), 8)
             if not line.strip().isdigit():
@@ -139,7 +133,7 @@ class EmulatorTools:
                     or _("Recording failed.")
                 )
             recorded = True
-            cache_root = Path(GLib.get_user_cache_dir()) / "waydroid-helper"
+            cache_root = app_cache_dir()
             cache_root.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(
                 prefix="wdh-record-", dir=cache_root
@@ -209,9 +203,33 @@ class EmulatorTools:
         )
         self.window._queue_resolution_refresh()
 
-    def shared_folders(self, side):
+    async def _open_android_folder(self, panel, selected):
         from urllib.parse import quote
-        from waydroid_helper.shared_folder import SharedFoldersWidget
+
+        user = await panel.get_current_user()
+        if not user:
+            raise RuntimeError(_("Could not identify the current Android user."))
+        media = android_media_dir(user)
+        if not selected.is_relative_to(media):
+            raise RuntimeError(_("This folder is outside the current Android user's shared storage."))
+        document = quote("primary:" + str(selected.relative_to(media)), safe="")
+        await device_command(
+            self.serial,
+            "shell",
+            "am",
+            "start",
+            "--user",
+            user,
+            "-a",
+            "android.intent.action.VIEW",
+            "-d",
+            "content://com.android.externalstorage.documents/document/" + document,
+            "-t",
+            "vnd.android.document/directory",
+        )
+
+    def shared_folders(self, side):
+        from waydroid_helper.ui.shared_folder import SharedFoldersWidget
 
         dialog = EmulatorPreferences(self.window, _("Shared folders"))
         panel = SharedFoldersWidget()
@@ -246,32 +264,8 @@ class EmulatorTools:
                             else:
                                 Gtk.show_uri(self.window, uri, 0)
                         else:
-                            media = host_data_dir() / "waydroid/data/media/0"
-                            if not selected.is_relative_to(media):
-                                self.window.show_notification(
-                                    _("This folder is outside Android shared storage.")
-                                )
-                                return
-                            uri = (
-                                "content://com.android.externalstorage.documents/document/"
-                                + quote(
-                                    "primary:" + str(selected.relative_to(media)),
-                                    safe="",
-                                )
-                            )
                             self.window.run_device_action(
-                                lambda: device_command(
-                                    self.serial,
-                                    "shell",
-                                    "am",
-                                    "start",
-                                    "-a",
-                                    "android.intent.action.VIEW",
-                                    "-d",
-                                    uri,
-                                    "-t",
-                                    "vnd.android.document/directory",
-                                )
+                                lambda: self._open_android_folder(panel, selected)
                             )
                         dialog.close()
 

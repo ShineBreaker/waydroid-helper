@@ -1,34 +1,45 @@
-import os
+"""Shared helpers. Importing a pure utility must not start the GUI log process."""
+
+from typing import TYPE_CHECKING
 
 from .abx_reader import AbxReader
-from .log import logger
 from .subprocess_manager import SubprocessError, SubprocessJob, SubprocessManager
 from .task import Task
 from .template import template
-from .adb_helper import AdbHelper
-from .weak_ref import \
-    connect_weakly  # pyright: ignore[reportUnknownVariableType]
+from .weak_ref import connect_weakly
+
+if TYPE_CHECKING:
+    from .adb_helper import AdbHelper
+    from .log import logger
 
 
-def privilege_prefix() -> str:
-    """提权命令前缀。
+def __getattr__(name: str):
+    # The launcher selects its process role before the first logger is needed.
+    # Path, version and geometry helpers are also used outside a GUI session.
+    if name == "logger":
+        from .log import logger
 
-    默认使用 ``pkexec``。没有 polkit 认证代理的会话（例如直接跑在
-    niri + sudo 环境的机器）可通过 ``WAYDROID_HELPER_PRIVILEGE`` 覆盖，
-    例如 ``sudo -A`` 配合 ``SUDO_ASKPASS``。
-    """
-    return os.environ.get("WAYDROID_HELPER_PRIVILEGE", "pkexec")
+        return logger
+    if name == "AdbHelper":
+        from .adb_helper import AdbHelper
+
+        return AdbHelper
+    if name == "privilege_prefix":
+        from .host import privilege_prefix
+
+        return privilege_prefix
+    raise AttributeError(name)
 
 
 __all__ = [
-    'logger',
-    'SubprocessError',
-    'SubprocessJob',
-    'SubprocessManager',
-    'Task',
-    'connect_weakly',
-    'template',
-    'AbxReader',
-    'AdbHelper',
-    'privilege_prefix',
+    "logger",
+    "SubprocessError",
+    "SubprocessJob",
+    "SubprocessManager",
+    "Task",
+    "connect_weakly",
+    "template",
+    "AbxReader",
+    "AdbHelper",
+    "privilege_prefix",
 ]

@@ -1,42 +1,31 @@
-# pyright: reportUnknownVariableType=false
-# pyright: reportUnknownVariableType=false
-# pyright: reportUnknownArgumentType=false
-# pyright: reportMissingParameterType=false
-# pyright: reportUnknownParameterType=false
-# pyright: reportUnknownMemberType=false
+"""Keep fire-and-forget operations alive until their event loop finishes them."""
 
 import asyncio
 from collections.abc import Coroutine
-from typing import Any, TypeVar
+from typing import Any, ClassVar, TypeVar
 
-from waydroid_helper.util.log import logger
-
-T = TypeVar('T')
+T = TypeVar("T")
 
 class Task:
-    _instance: 'Task|None' = None
-    background_tasks: set[asyncio.Task[Any]]|None = None
+    # asyncio keeps only weak references to tasks. Share ownership across UI
+    # callbacks without making a page hold a task manager or reach through its
+    # controller. Tasks with explicit cancellation/join owners stay with them.
+    background_tasks: ClassVar[set[asyncio.Task[Any]]] = set()
 
-    def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
-            cls._instance = super(Task, cls).__new__(cls, *args, **kwargs)
-            cls._instance.background_tasks = set()
-        return cls._instance
-
-    def create_task(self, coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-        if self.background_tasks is None:
-            self.background_tasks = set()
+    @classmethod
+    def create_task(cls, coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
         task = asyncio.create_task(coro)
-        self.background_tasks.add(task)
-        task.add_done_callback(self._on_task_done)
+        cls.background_tasks.add(task)
+        task.add_done_callback(cls._finished)
         return task
 
-    def _on_task_done(self, task: asyncio.Task[Any]) -> None:
-        # 后台任务不 await，异常默认静默丢失；这里至少落一条日志
-        if self.background_tasks is not None:
-            self.background_tasks.discard(task)
+    @classmethod
+    def _finished(cls, task: asyncio.Task[Any]) -> None:
+        cls.background_tasks.discard(task)
         if task.cancelled():
             return
-        exc = task.exception()
-        if exc is not None:
-            logger.error("Background task failed: %r", exc, exc_info=exc)
+        error = task.exception()
+        if error is not None:
+            from .log import logger
+
+            logger.error("Background task %s failed: %s", task.get_name(), error, exc_info=error)

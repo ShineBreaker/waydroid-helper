@@ -8,8 +8,10 @@ from waydroid_helper.controller.android.input import AMotionEventAction as Motio
 from waydroid_helper.controller.core.control_msg import (
     InjectTouchEventMsg, PointerId, scale_coordinates,
 )
+from waydroid_helper.util.numeric import clamp
 
 PINCH_POINTERS = (PointerId.GENERIC_FINGER, PointerId.VIRTUAL_FINGER)
+PINCH_LOOKUP_TIMEOUT = 0.15
 _RECT = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 _SKIP = {"NOT_VISIBLE", "NOT_TOUCHABLE", "NO_INPUT_CHANNEL", "SPY"}
 _DISPLAY = re.compile(r"^  Display: 0[ \t]*\n(.*?)(?=^    Windows:)", re.M | re.S)
@@ -135,15 +137,14 @@ class PinchContacts:
         for i, offset in enumerate(self.offsets):
             # Wire positions are signed int32. Keep the trajectory continuous
             # through window and display edges rather than wrapping negatives.
-            x = round(max(-(2**31), min(2**31 - 1, self.x + offset * scale)))
+            x = round(clamp(self.x + offset * scale, -(2**31), 2**31 - 1))
             if x != self.last_x[i]:
                 self.last_x[i] = x
                 messages.append(self._message(i, Motion.MOVE))
         return messages
 
     def up(self):
-        # Upstream scrcpy frees an individual pointer slot on UP. A CANCEL
-        # would cancel unrelated mapped contacts and leave this slot allocated.
+        # Release just these contacts in reverse order.
         return [self._message(i, Motion.UP) for i in (1, 0)]
 
 

@@ -6,10 +6,14 @@ from __future__ import annotations
 import gi
 
 gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, Graphene, Gtk
 
-from waydroid_helper.controller.android.input import AMotionEventButtons
+from waydroid_helper.controller.android.input import (
+    AMotionEventAction as Motion,
+    AMotionEventButtons,
+)
 from waydroid_helper.controller.core.handler.event_handlers import (
     InputEvent,
     InputEventSource,
@@ -18,6 +22,14 @@ from waydroid_helper.controller.core.handler.event_handlers import (
 )
 from waydroid_helper.controller.core.key_system import Key, KeyRegistry
 from waydroid_helper.util.log import logger
+
+
+_TOUCH_ACTIONS = {
+    Gdk.EventType.TOUCH_BEGIN: Motion.DOWN,
+    Gdk.EventType.TOUCH_UPDATE: Motion.MOVE,
+    Gdk.EventType.TOUCH_END: Motion.UP,
+    Gdk.EventType.TOUCH_CANCEL: Motion.CANCEL,
+}
 
 
 class GdkKeySymbolResolver:
@@ -125,14 +137,16 @@ class GtkInputEventFactory:
             return None
 
         button = event.get_button()
-        position = self._event_position(event)
+        position = self.event_position(event)
         if position is None:
             return None
 
         action_button = self._android_button_from_source_button(button)
         buttons = self._android_buttons_from_gdk_state(event.get_modifier_state())
-        if action_button:
-            buttons ^= action_button
+        if event_type == Gdk.EventType.BUTTON_PRESS:
+            buttons |= action_button
+        else:
+            buttons &= ~action_button
 
         return InputEvent(
             event_type=(
@@ -150,7 +164,14 @@ class GtkInputEventFactory:
             buttons=buttons,
         )
 
-    def _event_position(self, event: Gdk.Event | None) -> tuple[int, int] | None:
+    def create_touch_event(
+        self, event: Gdk.TouchEvent
+    ) -> tuple[Gdk.EventSequence, Motion, tuple[int, int] | None]:
+        action = _TOUCH_ACTIONS[event.get_event_type()]
+        position = None if action == Motion.CANCEL else self.event_position(event)
+        return event.get_event_sequence(), action, position
+
+    def event_position(self, event: Gdk.Event | None) -> tuple[int, int] | None:
         if event is None:
             return None
         ok, x, y = event.get_position()
@@ -161,7 +182,6 @@ class GtkInputEventFactory:
             # GDK events expose surface coordinates, unlike GTK controller signals.
             # Convert through the native widget so CSD shadows, the header and
             # the viewport transform are all accounted for by GTK itself.
-            from gi.repository import Graphene
             native = self._widget.get_native()
             dx, dy = native.get_surface_transform()
             ok, point = native.compute_point(self._widget, Graphene.Point().init(x - dx, y - dy))
@@ -173,7 +193,7 @@ class GtkInputEventFactory:
 
     def create_mouse_motion_event(
         self,
-        controller: Gtk.EventControllerMotion,
+        controller: Gtk.EventController,
         x: float,
         y: float,
     ) -> InputEvent | None:
@@ -218,14 +238,14 @@ class GtkInputEventFactory:
             source=InputEventSource.GTK,
             modifier_state=self._modifier_state_from_gdk(state),
             buttons=self._android_buttons_from_gdk_state(state),
-            position=self._event_position(event),
+            position=self.event_position(event),
             scroll_delta=(float(dx or 0), float(dy or 0)),
             scroll_is_surface=surface,
         )
 
     def create_zoom_event(
         self,
-        controller: Gtk.GestureZoom,
+        controller: Gtk.EventController,
         zoom: float,
         status: str,
     ) -> InputEvent:
@@ -241,7 +261,7 @@ class GtkInputEventFactory:
             source=InputEventSource.GTK,
             modifier_state=self._modifier_state_from_gdk(state),
             buttons=0 if is_touchpad else self._android_buttons_from_gdk_state(state),
-            position=self._event_position(event),
+            position=self.event_position(event),
             zoom=zoom if status == "scale-changed" else 1.0,
             zoom_status=status,
             zoom_is_touchpad=is_touchpad,

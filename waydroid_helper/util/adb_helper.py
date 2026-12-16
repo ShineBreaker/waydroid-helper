@@ -1,44 +1,71 @@
 import asyncio
-import os
-import re
 import secrets
 from collections.abc import Callable
+from pathlib import Path
 
+from waydroid_helper.util.host import package_data_dir
 from waydroid_helper.util.log import logger
-from waydroid_helper.util.subprocess_manager import SubprocessError, SubprocessManager
+from waydroid_helper.util.subprocess_manager import SubprocessError, SubprocessJob, SubprocessManager
 
-SCRCPY_SERVER_PATH_ON_DEVICE = "/data/local/tmp/scrcpy-server.jar"
 SCRCPY_VERSION = "3.3.1"
+ADB_TIMEOUT = 5
 
-# Get the correct path for scrcpy-server, handling both normal and AppImage environments
-def _get_scrcpy_server_path() -> str:
-    # In AppImage environment, use PKGDATADIR
-    pkgdatadir = os.environ.get('PKGDATADIR')
-    if pkgdatadir:
-        return os.path.join(pkgdatadir, "waydroid_helper/controller/third_party/scrcpy-server")
+# The launcher supplies PKGDATADIR in packaged builds. Source-tree callers
+# can locate the bundled server relative to this module without a launcher.
+SCRCPY_SERVER_PATH_ON_PC = str(
+    package_data_dir(fallback=Path(__file__).resolve().parents[2])
+    / "waydroid_helper/controller/third_party/scrcpy-server"
+)
 
-    # Fallback to relative path for normal installation
-    return os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "../controller/third_party/scrcpy-server",
+
+def _device_argv(serial: str, *args: str) -> list[str]:
+    # Pin every command to the caller's device, even when multiple windows
+    # share an ADB server or the active session changes during a recording.
+    return ["adb", "-s", serial, *args]
+
+
+async def device_command(serial: str, *args: str, timeout: float = 30) -> bytes:
+    """Run a finite device operation, preserving binary output such as PNG data."""
+    code, out, err = await SubprocessManager().run_bytes(
+        _device_argv(serial, *args), timeout=timeout,
     )
+    if code:
+        # Some adb commands (including package installation) report errors on stdout.
+        detail = err.decode(errors="replace").strip() or out.decode(errors="replace").strip()
+        raise RuntimeError(detail or f"ADB exited with status {code} for {serial}")
+    return out
 
-SCRCPY_SERVER_PATH_ON_PC = _get_scrcpy_server_path()
+
+async def open_device_process(
+    serial: str,
+    *args: str,
+    stdin: int | None = None,
+    stderr: int = asyncio.subprocess.PIPE,
+) -> asyncio.subprocess.Process:
+    """Open a device stream whose protocol determines how the caller closes it."""
+    return await SubprocessManager().spawn(
+        _device_argv(serial, *args), stdin=stdin, stderr=stderr,
+    )
 
 
 class AdbHelper:
     def __init__(self):
         self.sm = SubprocessManager()
-        self.tunnel = None
-        self.serial = "192.168.240.112:5555"
+        self.serial = ""
+
+    async def _transport_state(self) -> str:
+        result = await self.sm.submit(["adb", "devices"], timeout=ADB_TIMEOUT)
+        for line in result["stdout"].splitlines():
+            fields = line.split()
+            if len(fields) >= 2 and fields[0] == self.serial:
+                return fields[1]
+        return "missing"
 
     async def connect(self) -> bool:
         """Connects to the ADB device using the configured serial."""
         logger.info(f"Connecting to ADB device: {self.serial}")
         try:
-            # 只做 connect，不先 disconnect：断开已建立的连接会让后续命令
-            # 在握手完成前报 "device offline"，控制器每 3 秒重试时永远连不上
-            result = await self.sm.submit(f"adb connect {self.serial}", shell=False).get()
+            result = await self.sm.submit(["adb", "connect", self.serial], timeout=ADB_TIMEOUT)
             output = result["stdout"]
             success_messages = ("connected to ", "already connected to ")
             if output.lower().startswith(success_messages):
@@ -46,14 +73,10 @@ class AdbHelper:
                 # with the ADB server while its old transport remains offline.
                 # Reconnect only this offline endpoint. A live transport may
                 # already carry another client's shell or reverse tunnel.
-                devices = await self.sm.submit("adb devices", shell=False).get()
-                if any(
-                    row.split() == [self.serial, "offline"]
-                    for row in devices["stdout"].splitlines()
-                ):
+                if await self._transport_state() == "offline":
                     logger.info("Reconnecting offline ADB transport %s", self.serial)
-                    await self.sm.submit(f"adb disconnect {self.serial}", shell=False).get()
-                    result = await self.sm.submit(f"adb connect {self.serial}", shell=False).get()
+                    await self.sm.submit(["adb", "disconnect", self.serial], timeout=ADB_TIMEOUT)
+                    result = await self.sm.submit(["adb", "connect", self.serial], timeout=ADB_TIMEOUT)
                     output = result["stdout"]
             if output.lower().startswith(success_messages):
                 logger.info(f"Successfully connected to {self.serial}")
@@ -72,8 +95,8 @@ class AdbHelper:
         previous = None
         while True:
             try:
-                result = await self.sm.submit("adb devices", shell=False).get()
-            except SubprocessError as error:
+                state = await self._transport_state()
+            except (SubprocessError, TimeoutError) as error:
                 # Waydroid may be starting the same host adb server. One client
                 # can lose the bind race even though the winner will be ready
                 # shortly. Keep the original error if the server never appears.
@@ -84,8 +107,6 @@ class AdbHelper:
                     previous = "server-unavailable"
                 await asyncio.sleep(1)
                 continue
-            state = next((fields[1] for line in result["stdout"].splitlines()
-                          if len(fields := line.split()) >= 2 and fields[0] == self.serial), "missing")
             if state != previous:
                 logger.info("ADB transport %s: %s", self.serial, state)
                 previous = state
@@ -107,102 +128,38 @@ class AdbHelper:
 
     async def read_input_windows(self) -> str:
         """Read one hit-test snapshot from this instance, only at pinch start."""
-        proc = await asyncio.create_subprocess_exec(
-            "adb", "-s", self.serial, "shell", "dumpsys", "-t", "1", "input",
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        )
-        try:
-            out, err = await asyncio.wait_for(proc.communicate(), timeout=2)
-        finally:
-            if proc.returncode is None:
-                proc.kill()
-                await proc.wait()
-        if proc.returncode:
-            raise RuntimeError(err.decode(errors="replace").strip() or "Android input dump failed")
+        out = await device_command(self.serial, "shell", "dumpsys", "-t", "1", "input", timeout=2)
         return out.decode(errors="replace")
 
-    async def get_screen_resolution(self) -> tuple[int, int] | None:
-        logger.info("Getting device screen resolution...")
-        try:
-            result = await self.sm.submit(f"adb -s {self.serial} shell dumpsys window displays", shell=False).get()
-            output = result["stdout"]
-            match = re.search(r"cur=(\d+)x(\d+)", output)
-            if match:
-                width = int(match.group(1))
-                height = int(match.group(2))
-                logger.info(f"Device resolution set to: {width}x{height}")
-                return width, height
-            else:
-                logger.warning(
-                    "Could not determine device resolution from 'wm size' output."
-                )
-                return None
-        except Exception as e:
-            logger.error(f"Failed to get screen resolution: {e}")
-            return None
+    async def push_scrcpy_server(self, path: str) -> None:
+        await self.sm.submit(
+            _device_argv(self.serial, "push", SCRCPY_SERVER_PATH_ON_PC, path), timeout=ADB_TIMEOUT,
+        )
 
-    async def push_scrcpy_server(self) -> bool:
-        logger.info(f"Pushing scrcpy-server to {SCRCPY_SERVER_PATH_ON_DEVICE}")
-        try:
-            if not os.path.exists(SCRCPY_SERVER_PATH_ON_PC):
-                logger.error(f"scrcpy-server not found at {SCRCPY_SERVER_PATH_ON_PC}")
-                return False
-            await self.sm.submit(
-                f"adb -s {self.serial} push {SCRCPY_SERVER_PATH_ON_PC} {SCRCPY_SERVER_PATH_ON_DEVICE}",
-                shell=False
-            ).get()
-            return True
-        except Exception as e:
-            logger.error(f"Failed to push scrcpy-server: {e}")
-            return False
+    async def reverse_tunnel(self, socket_name: str, port: int) -> None:
+        await self.sm.submit(
+            _device_argv(self.serial, "reverse", f"localabstract:{socket_name}", f"tcp:{port}"),
+            timeout=ADB_TIMEOUT,
+        )
 
-    async def reverse_tunnel(self, socket_name: str, port: int) -> bool:
-        logger.info("Setting up adb reverse tunnel")
-        try:
-            if self.tunnel:
-                await self.remove_reverse_tunnel()
-            await self.sm.submit(f"adb -s {self.serial} reverse localabstract:{socket_name} tcp:{port}", shell=False).get()
-            self.tunnel = socket_name
-            return True
-        except Exception as e:
-            logger.error(f"Failed to set up adb reverse tunnel: {e}")
-            return False
+    async def remove_reverse_tunnel(self, socket_name: str) -> None:
+        await self.sm.submit(
+            _device_argv(self.serial, "reverse", "--remove", f"localabstract:{socket_name}"), timeout=2,
+        )
 
-    async def remove_reverse_tunnel(self) -> bool:
-        logger.info("Removing adb reverse tunnel")
-        try:
-            if self.tunnel:
-                await self.sm.submit(f"adb -s {self.serial} reverse --remove localabstract:{self.tunnel}", shell=False).get()
-                self.tunnel = None
-            return True
-        except Exception as e:
-            logger.error(f"Failed to remove adb reverse tunnel: {e}")
-            return False
+    async def remove_scrcpy_server(self, path: str) -> None:
+        await self.sm.submit(_device_argv(self.serial, "shell", "-T", "rm", "-f", path), timeout=2)
 
-    async def start_scrcpy_server(self, scid: str) -> bool:
-        logger.info("Starting scrcpy-server on device")
-        try:
-            server_command = (
-                f"adb -s {self.serial} shell CLASSPATH={SCRCPY_SERVER_PATH_ON_DEVICE} app_process / com.genymobile.scrcpy.Server "
-                f"{SCRCPY_VERSION} scid={scid} log_level=debug video=false audio=false control=true"
-            )
-            # The shell stays attached to scrcpy until the control socket is
-            # closed. Waiting for process completion here would keep a healthy
-            # emulator stuck on its connecting screen for the entire session.
-            job = await self.sm.start(server_command, shell=False)
-            await job.verify_started(timeout=0.25)
-            if job.done():
-                logger.error("scrcpy exited at startup: %s", job.stderr_text())
-                return False
-            logger.info("scrcpy-server start command sent.")
-            return True
-        except Exception as e:
-            logger.error(f"Failed to start scrcpy-server: {e}")
-            return False
+    async def start_scrcpy_server(self, scid: str, path: str) -> SubprocessJob:
+        return await self.sm.start(_device_argv(
+            self.serial, "shell", "-T", f"CLASSPATH={path}", "app_process", "/",
+            "com.genymobile.scrcpy.Server", SCRCPY_VERSION, f"scid={scid}", "log_level=info",
+            "video=false", "audio=false", "control=true", "clipboard_autosync=false",
+            "send_device_meta=false",
+        ))
 
     def generate_scid(self) -> tuple[str, str]:
         scid_int = secrets.randbelow(0x7FFFFFFF)
-        # scrcpy-server 用 "%08x" 拼 socket 名，这里必须同样补足 8 位
         scid = f"{scid_int:08x}"
         socket_name = f"scrcpy_{scid}"
         logger.info(f"Generated SCID (hex): {scid}, socket name: {socket_name}")

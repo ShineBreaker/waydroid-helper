@@ -6,11 +6,6 @@ import json
 from datetime import datetime, timezone
 from gettext import gettext as _
 
-import gi
-
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-
 from gi.repository import Adw, GLib, GObject, Gtk
 
 from waydroid_helper.compat_widget import (
@@ -25,6 +20,7 @@ from waydroid_helper.extensions.models import (
     ExtensionManagerState,
     HOOK_PHASES,
     OperationKind,
+    OperationPlan,
     Release,
     Variant,
 )
@@ -35,7 +31,8 @@ from waydroid_helper.extensions.ui.confirmation import (
 )
 from waydroid_helper.extensions.ui.styles import badge_strip, create_badge, create_banner, wrapped_label
 from waydroid_helper.util import Task, connect_weakly, logger
-from waydroid_helper.host_integration import show_host_install_dialog
+from waydroid_helper.util.weak_ref import WeakCallback
+from waydroid_helper.ui.host_integration import show_host_install_dialog
 from waydroid_helper.util.host import MissingHostComponents
 
 
@@ -83,9 +80,9 @@ class ExtensionDetailPage(NavigationPage):
 
         self._extension_id = extension_id
         self._manager = manager
-        self._task = Task()
-        self._signal_ids: list[int] = []
+        self._manager_connections: list[WeakCallback] = []
         self._notice_messages: list[str] = []
+        self._install_pending = False
 
         # Determine initial variant & release selection.
         self._selected_variant_id: str | None = None
@@ -201,7 +198,7 @@ class ExtensionDetailPage(NavigationPage):
         self._selected_release_id = rec_rel.id if rec_rel else None
 
     def _connect_manager_signals(self) -> None:
-        if self._signal_ids:
+        if self._manager_connections:
             return
         bindings = [
             ("catalog-updated", self._on_catalog_or_installed_changed),
@@ -213,18 +210,17 @@ class ExtensionDetailPage(NavigationPage):
             ("operation-failed", self._on_operation_failed),
         ]
         for sig, cb in bindings:
-            self._signal_ids.append(connect_weakly(self._manager, sig, cb).gobject_token)
+            self._manager_connections.append(connect_weakly(self._manager, sig, cb))
 
     def _disconnect_manager_signals(self) -> None:
-        for sid in self._signal_ids:
-            if GObject.signal_handler_is_connected(self._manager, sid):
-                self._manager.disconnect(sid)
-        self._signal_ids.clear()
+        for connection in self._manager_connections:
+            connection.disconnect()
+        self._manager_connections.clear()
 
     def _on_parent_changed(self, _widget: Gtk.Widget, _pspec: GObject.ParamSpec) -> None:
         if self.get_parent() is None:
             self._disconnect_manager_signals()
-        elif not self._signal_ids:
+        elif not self._manager_connections:
             self._connect_manager_signals()
             self._restore_active_operation_state()
             self._rebuild_all_sections()
@@ -233,7 +229,7 @@ class ExtensionDetailPage(NavigationPage):
         self._disconnect_manager_signals()
 
     def _on_page_showing(self, _page: NavigationPage) -> None:
-        if not self._signal_ids:
+        if not self._manager_connections:
             self._connect_manager_signals()
             self._restore_active_operation_state()
             self._rebuild_all_sections()
@@ -246,7 +242,7 @@ class ExtensionDetailPage(NavigationPage):
         self._selected_variant_id = release.variant
         self._selected_release_id = release_id
         self._rebuild_all_sections()
-        self._task.create_task(self._confirm_and_install(release_id))
+        Task.create_task(self._confirm_and_install(release_id))
 
     def _restore_active_operation_state(self) -> None:
         logs = self._manager.get_operation_logs(self._extension_id)
@@ -401,13 +397,13 @@ class ExtensionDetailPage(NavigationPage):
             await self._manager.refresh_catalog()
             self._rebuild_hero()
 
-        self._task.create_task(refresh())
+        Task.create_task(refresh())
 
     def _on_install_clicked(self, _button: Gtk.Button, release_id: str) -> None:
         self.prompt_install(release_id)
 
     def _on_uninstall(self, _button: Gtk.Button) -> None:
-        self._task.create_task(
+        Task.create_task(
             confirm_and_uninstall(self.get_root(), self._manager, self._extension_id)
         )
 
@@ -542,6 +538,7 @@ class ExtensionDetailPage(NavigationPage):
         version_list.add_css_class("boxed-list")
         selected = self._selected_release()
         inst = self._manager.get_installed(ext.id)
+        busy = self._manager.is_busy() or self._install_pending
         for i, rel in enumerate(releases):
             row = Gtk.ListBoxRow(activatable=True)
             content = Gtk.Box(spacing=10, margin_start=12, margin_end=12, margin_top=8, margin_bottom=8)
@@ -574,24 +571,25 @@ class ExtensionDetailPage(NavigationPage):
                 info.append(badge_strip(badges))
             content.append(info)
 
-            if is_installed:
-                button = Gtk.Button(label=_("Uninstall"))
-                button.add_css_class("destructive-action")
-                connect_weakly(button, "clicked", self._on_uninstall)
-            else:
-                plan = self._manager.plan_install(ext.id, rel.id)
-                labels = {
-                    OperationKind.INSTALL: _("Install"), OperationKind.UPGRADE: _("Update"),
-                    OperationKind.DOWNGRADE: _("Downgrade"), OperationKind.SWITCH_VARIANT: _("Switch"),
-                    OperationKind.REINSTALL: _("Reinstall"),
-                }
-                button = Gtk.Button(label=labels[plan.kind])
-                if i == 0 and compatible:
-                    button.add_css_class("suggested-action")
-                connect_weakly(button, "clicked", self._on_install_clicked, rel.id)
-            button.set_sensitive(not self._manager.is_busy())
+            plan = self._manager.plan_install(ext.id, rel.id)
+            labels = {
+                OperationKind.INSTALL: _("Install"), OperationKind.UPGRADE: _("Update"),
+                OperationKind.DOWNGRADE: _("Downgrade"), OperationKind.SWITCH_VARIANT: _("Switch"),
+                OperationKind.REINSTALL: _("Reinstall"),
+            }
+            button = Gtk.Button(label=labels[plan.kind])
+            if i == 0 and compatible and not is_installed:
+                button.add_css_class("suggested-action")
+            connect_weakly(button, "clicked", self._on_install_clicked, rel.id)
+            button.set_sensitive(not busy)
             button.set_valign(Gtk.Align.CENTER)
             content.append(button)
+            if is_installed:
+                uninstall = Gtk.Button(label=_("Uninstall"), valign=Gtk.Align.CENTER)
+                uninstall.add_css_class("destructive-action")
+                uninstall.set_sensitive(not busy)
+                connect_weakly(uninstall, "clicked", self._on_uninstall)
+                content.append(uninstall)
             row.set_child(content)
             version_list.append(row)
         connect_weakly(version_list, "row-activated", self._on_release_row_activated,
@@ -710,10 +708,34 @@ class ExtensionDetailPage(NavigationPage):
     # --- Dialogs & Actions ---
 
     async def _confirm_and_install(self, release_id: str) -> None:
-        if self._manager.is_busy():
+        if self._install_pending or self._manager.is_busy():
             return
-        self._selected_release_id = release_id
-        plan = self._manager.plan_install(self._extension_id, release_id)
+        self._install_pending = True
+        self._rebuild_versions_group()
+        try:
+            plan = await self._manager.prepare_install(self._extension_id, release_id)
+            if not self.get_mapped():
+                return
+            restore = await self._confirm_install(plan)
+            if restore is not None:
+                await self._manager.install_release(
+                    self._extension_id,
+                    release_id,
+                    restore_seccomp=restore,
+                    confirmed_plan=plan,
+                )
+        except MissingHostComponents:
+            if self.get_mapped():
+                show_host_install_dialog(self.get_root())
+        except Exception as exc:
+            logger.error(f"Install failed: {exc}")
+            if self.get_mapped():
+                show_error(self.get_root(), _("Installation Failed"), str(exc))
+        finally:
+            self._install_pending = False
+            self._rebuild_versions_group()
+
+    async def _confirm_install(self, plan: OperationPlan) -> tuple[str, ...] | None:
         assert plan.target_release is not None
         rel = plan.target_release
 
@@ -783,26 +805,22 @@ class ExtensionDetailPage(NavigationPage):
                 + f"\n{syscalls}"
             )
 
-        restore = await confirm_operation(
+        user_units = rel.hooks.systemd_user.paths
+        if user_units:
+            body_parts.append(
+                "⚠️ "
+                + _(
+                    "This extension registers the systemd user units below. "
+                    "They can start automatically and run code on the host as your user."
+                )
+                + "\n" + "\n".join(user_units)
+            )
+
+        return await confirm_operation(
             self.get_root(),
             heading,
             "\n\n".join(body_parts),
             confirm_label,
-            destructive=bool(plan.conflicts_to_remove),
+            destructive=bool(plan.conflicts_to_remove or user_units),
             release_candidates=self._manager.seccomp_release_candidates(plan),
         )
-        if restore is None:
-            return
-
-        try:
-            await self._manager.install_release(
-                self._extension_id,
-                release_id,
-                remove_conflicts=True,
-                restore_seccomp=restore,
-            )
-        except MissingHostComponents:
-            show_host_install_dialog(self.get_root())
-        except Exception as exc:
-            logger.error(f"Install failed: {exc}")
-            show_error(self.get_root(), _("Installation Failed"), str(exc))

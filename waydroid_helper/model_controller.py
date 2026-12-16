@@ -9,11 +9,12 @@ and SDK layer, providing a clean interface for the view layer.
 """
 
 import asyncio
-from typing import Any
+from typing import Any, Callable
 
-from gi.repository import GLib, GObject
+from gi.repository import Gio, GLib, GObject
 
-from waydroid_helper.util import Task, logger
+from waydroid_helper.util import SubprocessError, Task, logger
+from waydroid_helper.util.state_waiter import wait_for_state
 from waydroid_helper.models import (
     PropertyCategory,
     PropertyModel,
@@ -48,73 +49,87 @@ class ModelController(GObject.Object):
         self.config_manager = ConfigManager()
 
         # Task management
-        self._task = Task()
         self._status_update_lock = asyncio.Lock()
         self._status_task: asyncio.Task[None] | None = None
-        self._monitoring_started = False
+        self._session_owned: bool | None = None
+        self._status_retry = 0
 
         # Defer async initialization until event loop is available
         GLib.idle_add(self._start_status_monitoring)
 
     def _start_status_monitoring(self):
-        """Start periodic monitoring of Waydroid status"""
-        if self._monitoring_started:
-            return False
-
-        self._monitoring_started = True
-
-        # Initial status check
-        self._task.create_task(self._initial_status_check())
-
-        # Schedule periodic updates every 2 seconds
-        GLib.timeout_add_seconds(2, self._schedule_status_update)
-
-        # Schedule periodic ERROR state recovery checks every 10 seconds
+        # Gio also reports the initial owner, including an already running session.
+        Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            "id.waydro.Session",
+            Gio.BusNameWatcherFlags.NONE,
+            self._session_owner_changed,
+            self._session_owner_changed,
+        )
         GLib.timeout_add_seconds(10, self._schedule_error_recovery)
+        return GLib.SOURCE_REMOVE
 
-        return False  # Don't repeat this idle callback
+    def _session_owner_changed(self, connection, name, owner=None):
+        initial = self._session_owned is None
+        self._session_owned = bool(owner)
+        if not owner:
+            self.property_model.set_property("boot-completed", False)
+        if initial:
+            Task.create_task(self._initial_status_check())
+        else:
+            Task.create_task(self._update_session_status())
+
+    def _retry_status(self):
+        if not self._status_retry:
+            self._status_retry = GLib.timeout_add_seconds(2, self._schedule_status_update)
 
     async def _initial_status_check(self):
         """Initial status check with forced property loading"""
         try:
-            current_state = await self.waydroid_sdk.get_session_status()
+            async with self._status_update_lock:
+                current_state = await self._refresh_session_snapshot()
 
-            # Set initial session state
-            self.session_model.set_session_state(current_state)
+                if current_state == SessionState.UNINITIALIZED:
+                    await self.refresh_images_path()
 
-            # Force load privileged and waydroid properties if waydroid is initialized
-            if current_state in (SessionState.STOPPED, SessionState.RUNNING):
-                await self._load_privileged_properties()
-                await self._load_waydroid_properties()
-                await self._load_android_version()
+                if current_state in (SessionState.STOPPED, SessionState.RUNNING):
+                    await self._load_privileged_properties()
+                    await self._load_waydroid_properties()
+                    await self._load_android_version()
 
-            # Load persist properties if session is running
-            if current_state == SessionState.RUNNING:
-                await self._load_persist_properties()
+                if current_state == SessionState.RUNNING:
+                    await self._load_persist_properties()
 
         except Exception as e:
             logger.error(f"Failed initial status check: {e}")
+            self._retry_status()
 
     def _schedule_status_update(self) -> bool:
-        """Schedule a status update task"""
+        self._status_retry = 0
         # 上一轮未完成时跳过本次，避免 waydroid status 挂起时任务无限堆积
         if self._status_task is not None and not self._status_task.done():
-            return True
-        self._status_task = asyncio.create_task(self._update_session_status())
-        return True  # Continue the timeout
+            return GLib.SOURCE_REMOVE
+        self._status_task = Task.create_task(self._update_session_status())
+        return GLib.SOURCE_REMOVE
 
     def _schedule_error_recovery(self) -> bool:
-        """Schedule an error recovery check"""
-        # self._task.create_task(self._handle_error_state_recovery())
-        asyncio.create_task(self._handle_error_state_recovery())
-        return True  # Continue the timeout
+        # External initialization can complete without starting a session.
+        if self.session_model.get_property("state") == SessionState.UNINITIALIZED:
+            Task.create_task(self._update_session_status())
+        else:
+            Task.create_task(self._run_error_recovery())
+        return GLib.SOURCE_CONTINUE
+
+    async def _run_error_recovery(self):
+        async with self._status_update_lock:
+            await self._handle_error_state_recovery()
 
     async def _update_session_status(self):
         """Update session status and load properties if needed"""
         async with self._status_update_lock:
             try:
-                new_state = await self.waydroid_sdk.get_session_status()
                 old_state = self.session_model.get_property("state")
+                new_state = await self._refresh_session_snapshot()
 
                 # Only log significant state changes
                 if old_state != new_state:
@@ -122,16 +137,68 @@ class ModelController(GObject.Object):
                         f"Session state transition: {old_state} -> {new_state}"
                     )
 
-                # Update session state
-                self.session_model.set_session_state(new_state)
-
-                _ = await self.refresh_persist_property("boot-completed")
-
                 # Handle state transitions
                 await self._handle_session_state_transition(old_state, new_state)
 
             except Exception as e:
                 logger.error(f"Failed to update session status: {e}")
+                self._retry_status()
+
+    async def _refresh_session_snapshot(self) -> SessionState:
+        """Refresh boot readiness before publishing session state."""
+        state = await self.waydroid_sdk.get_session_status()
+        ready = await self._refresh_boot_completed(state)
+        self.session_model.set_session_state(state)
+
+        # Waydroid acquires the bus name before the container starts.
+        starting = self._session_owned and state != SessionState.RUNNING
+        booting = state == SessionState.RUNNING and not ready
+        if starting or booting or state == SessionState.LOADING:
+            self._retry_status()
+        elif self._status_retry:
+            GLib.source_remove(self._status_retry)
+            self._status_retry = 0
+        return state
+
+    async def _refresh_boot_completed(self, state: SessionState) -> bool:
+        ready = False
+        if state == SessionState.RUNNING:
+            try:
+                ready = await self.property_manager.get_property("sys.boot_completed") == "1"
+            except (OSError, SubprocessError, RuntimeError, TimeoutError) as error:
+                logger.debug("Android boot property unavailable: %s", error)
+        self.property_model.set_property("boot-completed", ready)
+        return ready
+
+    async def wait_for_boot(self, timeout: float = 30) -> bool:
+        """Refresh readiness and wait for the session to finish booting."""
+        try:
+            async with asyncio.timeout(timeout):
+                async with self._status_update_lock:
+                    try:
+                        state = await self.waydroid_sdk.get_session_status()
+                        if not await self._refresh_boot_completed(state):
+                            self._retry_status()
+                    except TimeoutError as error:
+                        logger.debug("Initial status check timed out while waiting for boot: %s", error)
+                        self.property_model.set_property("boot-completed", False)
+                        self._retry_status()
+                return await wait_for_state(
+                    self.property_model, True, timeout=None, state_property="boot-completed"
+                )
+        except TimeoutError:
+            logger.warning("Android did not finish booting within %s seconds", timeout)
+            return False
+
+    def subscribe_property(self, name: str, callback: Callable[[Any], None]) -> None:
+        """Subscribe to property value changes without exposing PropertyModel."""
+        pspec = self.property_model.find_property(name)
+        if pspec is None:
+            raise ValueError(f"Unknown Waydroid property: {name}")
+        self.property_model.connect(
+            f"notify::{pspec.name}",
+            lambda model, param: callback(model.get_property(param.name)),
+        )
 
     async def _handle_session_state_transition(
         self, old_state: SessionState, new_state: SessionState
@@ -140,12 +207,12 @@ class ModelController(GObject.Object):
 
         # When session becomes running, load persist properties
         if new_state == SessionState.RUNNING and old_state != SessionState.RUNNING:
-            await self._load_persist_properties()
-            # Also load Android version if coming from UNINITIALIZED
+            # Also load Android version and config properties if coming from UNINITIALIZED
             if old_state == SessionState.UNINITIALIZED:
                 await self._load_android_version()
                 await self._load_privileged_properties()
                 await self._load_waydroid_properties()
+            await self._load_persist_properties()
 
         # When session stops, reset persist props state but keep privileged props
         elif new_state == SessionState.STOPPED and old_state == SessionState.RUNNING:
@@ -169,8 +236,9 @@ class ModelController(GObject.Object):
             )
             self.property_model.set_property("waydroid-state", ModelState.UNINITIALIZED)
 
-        # Handle ERROR state recovery - retry loading if states are in ERROR
-        await self._handle_error_state_recovery()
+        # Retry ERROR states on steady-state polls (not immediately after a transition load)
+        if old_state == new_state:
+            await self._handle_error_state_recovery()
 
     async def _load_persist_properties(self):
         """Load persist properties from Waydroid"""
@@ -189,7 +257,6 @@ class ModelController(GObject.Object):
         except Exception as e:
             logger.error(f"Failed to load persist properties: {e}")
             self.property_model.set_property("state", ModelState.ERROR)
-            raise
 
     async def _load_privileged_properties(self):
         """Load privileged properties from config"""
@@ -224,6 +291,9 @@ class ModelController(GObject.Object):
             property_values = self.config_manager.get_all_waydroid_properties(
                 self.property_model.get_waydroid_properties()
             )
+
+            if not property_values.get("images-path"):
+                property_values["images-path"] = await self.config_manager.detect_images_path()
 
             for prop_name, raw_value in property_values.items():
                 self.property_model.set_property_raw_value(prop_name, raw_value)
@@ -273,6 +343,13 @@ class ModelController(GObject.Object):
 
     async def _handle_error_state_recovery(self):
         """Handle recovery from ERROR states by retrying failed operations"""
+        if (
+            self.property_model.get_property("state") == ModelState.ERROR
+            and self.session_model.get_property("state") == SessionState.RUNNING
+        ):
+            logger.info("Attempting to recover from persist properties ERROR state")
+            await self._load_persist_properties()
+
         # Check if privileged properties are in ERROR state and retry
         privileged_state = self.property_model.get_property("privileged-state")
         if privileged_state == ModelState.ERROR:
@@ -295,14 +372,40 @@ class ModelController(GObject.Object):
 
     # Public API for view layer
 
+    async def get_android_id(self, timeout: int = 30) -> str:
+        return await self.waydroid_sdk.get_android_id(timeout)
+
+    async def clear_package_data(self, packages: list[str]) -> None:
+        await self.waydroid_sdk.clear_package_data(packages)
+
+    async def get_gpu_info(self) -> list[tuple[str, str, str]]:
+        return await self.waydroid_sdk.get_gpu_info()
+
+    async def get_graphics_info(self, units: tuple[str, ...] = ()) -> dict[str, str]:
+        """Read a snapshot only when the user opens graphics details."""
+        info = {"vendor": await self.config_manager.get_vendor_build()}
+        if self.session_model.get_property("state") == SessionState.RUNNING:
+            for key in ("ro.hardware.egl", "ro.hardware.vulkan", "gralloc.gbm.device"):
+                try:
+                    info[key] = await self.property_manager.get_property(key)
+                except (OSError, RuntimeError, SubprocessError, TimeoutError) as error:
+                    logger.warning("Could not read %s: %s", key, error)
+        if units:
+            try:
+                info.update(await self.waydroid_sdk.user_unit_states(units))
+            except (OSError, SubprocessError, TimeoutError) as error:
+                logger.warning("Could not read GPU user units: %s", error)
+        return info
+
     async def save_persist_property(self, property_name: str) -> bool:
         """Save a single persist property"""
         try:
             raw_value = self.property_model.get_property_raw_value(property_name)
             nick = self.property_model.find_property(property_name).get_nick()
 
+            await self.property_manager.set_property(nick, raw_value)
             logger.info(f"Saved persist property {property_name} = {raw_value}")
-            return await self.property_manager.set_persist_property(nick, raw_value)
+            return True
 
         except Exception as e:
             logger.error(f"Failed to save persist property {property_name}: {e}")
@@ -313,7 +416,7 @@ class ModelController(GObject.Object):
         try:
             # Get current value from Waydroid
             nick = self.property_model.find_property(property_name).get_nick()
-            raw_value = await self.property_manager.get_persist_property(nick)
+            raw_value = await self.property_manager.get_property(nick)
 
             self.property_model.set_property_raw_value(property_name, raw_value)
 
@@ -434,6 +537,7 @@ class ModelController(GObject.Object):
         self.property_model.set_property("waydroid-state", ModelState.LOADING)
         try:
             self.property_model.reset_to_defaults(PropertyCategory.WAYDROID)
+            await self.refresh_images_path()
 
             props = self.property_model.get_waydroid_properties()
             for prop in props:
@@ -455,7 +559,7 @@ class ModelController(GObject.Object):
     
     async def refresh_images_path(self) -> bool:
         """Refresh images path"""
-        self.property_model.refresh_images_path()
+        self.property_model.set_property("images-path", await self.config_manager.detect_images_path())
         return True
 
     async def restore_privileged_properties(self) -> bool:
@@ -549,10 +653,14 @@ class ModelController(GObject.Object):
 
     async def stop_session(self) -> bool:
         """Stop Waydroid session"""
+        self.property_model.set_property("boot-completed", False)
+        self._retry_status()
         return await self.waydroid_sdk.stop_session()
 
     async def restart_session(self) -> bool:
         """Restart Waydroid session"""
+        self.property_model.set_property("boot-completed", False)
+        self._retry_status()
         return await self.waydroid_sdk.restart_session()
 
     async def show_full_ui(self) -> bool:

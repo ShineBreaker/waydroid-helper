@@ -19,6 +19,7 @@ gi.require_version("Gdk", "4.0")
 from gi.events import GLibEventLoopPolicy
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
+from waydroid_helper.util.task import Task
 from waydroid_helper.compat_widget import PropertyAnimationTarget
 from waydroid_helper.config.models import RootConfig
 from waydroid_helper.controller.app.input_event_factory import (
@@ -42,6 +43,7 @@ from waydroid_helper.controller.app.window_input_router import (
     WindowInputRouterDependencies,
 )
 from waydroid_helper.controller.app.workspace_manager import WorkspaceManager
+from waydroid_helper.controller.platform import get_platform
 from waydroid_helper.controller.core import (
     ControllerRuntimeContext,
     DefaultHandlerRuntimeConfig,
@@ -79,13 +81,16 @@ class CircleOverlay(Gtk.DrawingArea):
     """Circular overlay for drawing skill release range indicators."""
 
     def __init__(self):
-        super().__init__()
+        # A mapped DrawingArea creates a full-size Cairo node even when empty.
+        super().__init__(visible=False)
         self.circle_data: dict | None = None
         self.set_draw_func(self._draw_circle, None)
 
     def set_circle_data(self, data):
         self.circle_data = data
-        self.queue_draw()
+        self.set_visible(bool(data))
+        if data:
+            self.queue_draw()
 
     def _draw_circle(self, widget, cr, width, height, user_data):
         if not self.circle_data:
@@ -152,6 +157,7 @@ class MappingWindow(Adw.Window):
     embedded = False
     EDIT_MODE = ModeController.EDIT_MODE
     MAPPING_MODE = ModeController.MAPPING_MODE
+    ADB_AUTHORIZATION_MESSAGE = _("Tap “Allow” in Android’s USB debugging prompt.")
 
     current_mode = GObject.Property(
         type=str,
@@ -210,6 +216,7 @@ class MappingWindow(Adw.Window):
             mouse_natural_scroll=self.config.default_handler.mouse_natural_scroll,
             mouse_hover=self.config.default_handler.mouse_hover,
         )
+        self.server = Server("127.0.0.1", self.event_bus, self.screen_geometry)
         self.runtime_context = ControllerRuntimeContext(
             event_bus=self.event_bus,
             screen_geometry=self.screen_geometry,
@@ -220,6 +227,7 @@ class MappingWindow(Adw.Window):
             is_edit_mode=lambda: self.current_mode == self.EDIT_MODE,
             pointer_input_ownership=self.pointer_input_ownership,
             default_handler_config=default_handler_config,
+            schedule_after_control_barrier=self.server.schedule_after_barrier,
         )
 
         self._setup_notification_overlay(overlay)
@@ -269,17 +277,20 @@ class MappingWindow(Adw.Window):
         self.key_mapping_handler = self.create_key_mapping_handler()
         adb = AdbHelper()
         self.default_handler = DefaultEventHandler(
-            self.runtime_context, read_input_windows=adb.read_input_windows
+            self.runtime_context,
+            is_only_touch=self.server.is_only_touch,
+            read_input_windows=adb.read_input_windows,
         )
         self.event_handler_chain.add_handler(self.key_mapping_handler)
         self.event_handler_chain.add_handler(self.default_handler)
 
-        self.server = Server("127.0.0.1", 0, self.event_bus)
         self.scrcpy_lifecycle = ScrcpyLifecycleService(
             self.server,
             adb,
-            self.screen_geometry,
-            autostart=not self.embedded,
+            display=self.session.socket if self.embedded else None,
+            on_unauthorized=self._show_adb_authorization,
+            on_authorization_finished=self._dismiss_adb_authorization,
+            on_unavailable=self._on_control_unavailable,
         )
 
         self.mode_controller = ModeController(
@@ -296,6 +307,10 @@ class MappingWindow(Adw.Window):
         self.input_router = WindowInputRouter(
             WindowInputRouterDependencies(
                 host=self.input_surface,
+                window=self,
+                native_keyboard=self.viewport.guest if self.embedded else None,
+                native_passthrough=lambda: self.default_handler.native_passthrough,
+                input_available=lambda: not self._is_closing and self.server.input_available(),
                 get_current_mode=lambda: self.current_mode,
                 switch_mode=self.switch_mode,
                 toggle_widget_transparency=self.toggle_all_widgets_transparency,
@@ -311,8 +326,64 @@ class MappingWindow(Adw.Window):
             )
         )
         self.input_router.install()
+        if self.get_display().__class__.__name__ == "GdkWaylandDisplay":
+            self.connect("map", self._prepare_pointer_capture)
+        self.event_bus.subscribe(
+            EventType.CONTROL_DISCONNECTED,
+            self._on_control_disconnected,
+            subscriber=self,
+        )
+        self.event_bus.subscribe(
+            EventType.CONTROL_DISPLAY_CHANGED,
+            self._on_control_display_changed,
+            subscriber=self,
+        )
         if not self.embedded:
             GLib.idle_add(self.show_notification, _("Edit Mode (F1: Switch Mode)"))
+            self.scrcpy_lifecycle.start()
+            self.connect("notify::is-active", self._on_input_focus_changed)
+
+    def _show_adb_authorization(self):
+        self.show_notification(self.ADB_AUTHORIZATION_MESSAGE, duration_ms=8000)
+
+    def _prepare_pointer_capture(self, _window):
+        platform = get_platform(self)
+        if platform is not None:
+            platform.prepare()
+
+    def _dismiss_adb_authorization(self):
+        self.dismiss_notification(self.ADB_AUTHORIZATION_MESSAGE)
+
+    def _on_control_unavailable(self, message):
+        self.show_notification(message)
+
+    def _on_control_disconnected(self, _event):
+        self._release_mapping_input()
+
+    def _on_control_display_changed(self, _event):
+        self._release_mapping_input()
+
+    def _on_input_focus_changed(self, *_):
+        if not self.is_active():
+            self.input_router.forget_input()
+            self._release_mapping_input()
+
+    def _release_mapping_input(self, *, reset_device=True):
+        if reset_device:
+            self.default_handler.touch_handler.reset()
+            self.default_handler.mouse_handler.reset()
+            self.default_handler.keyboard_handler.reset()
+            if hasattr(self, "input_router"):
+                self.input_router.suspend_input()
+        else:
+            self.default_handler.mouse_handler.finish_zoom(cancel=True)
+        self.key_mapping_manager.release_pressed()
+        for control in self.workspace_manager.iter_widgets():
+            if hasattr(control, "stop_gesture"):
+                control.stop_gesture()
+        self.event_bus.emit(Event(EventType.EXIT_STARING, self, None))
+        if reset_device:
+            self.server.reset_input()
 
     def build_canvas(self, overlay: Gtk.Overlay) -> None:
         raise NotImplementedError
@@ -385,21 +456,18 @@ class MappingWindow(Adw.Window):
     def request_shutdown(self):
         if not self._is_closing:
             self._is_closing = True
-            asyncio.create_task(self._shutdown())
+            Task.create_task(self._shutdown())
 
     async def _shutdown(self):
         try:
+            self._release_mapping_input()
             self.on_clear_widgets(None)
             await self.cleanup_scrcpy()
-            await self.close_server()
         finally:
             self.destroy()
 
-    async def close_server(self) -> None:
-        await self.scrcpy_lifecycle.close_server()
-
     async def cleanup_scrcpy(self) -> None:
-        await self.scrcpy_lifecycle.cleanup()
+        await self.scrcpy_lifecycle.close()
 
     def fixed_put(self, widget, x, y) -> None:
         self.fixed.put(widget, x, y)
@@ -531,7 +599,9 @@ class MappingWindow(Adw.Window):
 
     def _on_mode_changed(self, widget, pspec) -> None:
         if self.current_mode != self.MAPPING_MODE:
-            self.default_handler.mouse_handler.finish_zoom(cancel=True)
+            self._release_mapping_input()
+        elif not self.embedded:
+            self.scrcpy_lifecycle.start()
         self.mode_controller.apply_mode(self.current_mode)
 
     def switch_mode(self, new_mode: str) -> bool:

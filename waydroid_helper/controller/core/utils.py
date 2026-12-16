@@ -5,11 +5,32 @@
 
 from __future__ import annotations
 
+import asyncio
 import random
-from typing import TYPE_CHECKING, Any, TypedDict
+from collections.abc import AsyncIterator
+from typing import Any, TypedDict
 
-if TYPE_CHECKING:
-    pass
+from waydroid_helper.util.numeric import clamp as clamp
+
+
+async def timed_steps(count: int, interval: float) -> AsyncIterator[float]:
+    """Sample a straight segment at absolute deadlines, including its endpoint."""
+    if count <= 0:
+        return
+    if interval <= 0:
+        yield 1.0
+        return
+
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    step = 1
+    while step <= count:
+        if step > 1:
+            await asyncio.sleep(max(0, started + (step - 1) * interval - loop.time()))
+            due = 1 + int((loop.time() - started) / interval)
+            step = clamp(due, step, count)
+        yield step / count
+        step += 1
 
 
 def generate_random_position(
@@ -19,11 +40,6 @@ def generate_random_position(
     x = random.randint(min_x, max_x)
     y = random.randint(min_y, max_y)
     return x, y
-
-
-def clamp(value: float, min_value: float, max_value: float) -> float:
-    """限制数值在指定范围内"""
-    return max(min_value, min(value, max_value))
 
 
 def is_point_in_rect(

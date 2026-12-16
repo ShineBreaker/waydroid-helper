@@ -5,11 +5,6 @@ from __future__ import annotations
 from gettext import gettext as _
 from typing import TYPE_CHECKING, Any, final
 
-import gi
-
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-
 from gi.repository import Adw, GObject, Gtk
 
 from waydroid_helper.compat_widget import NavigationView, Spinner
@@ -20,7 +15,7 @@ from waydroid_helper.extensions.ui.confirmation import confirm_and_uninstall
 from waydroid_helper.extensions.ui.detail_page import ExtensionDetailPage
 from waydroid_helper.extensions.ui.installed_view import InstalledView
 from waydroid_helper.extensions.ui.styles import ensure_extension_styles
-from waydroid_helper.util import Task
+from waydroid_helper.util import Task, connect_weakly
 
 if TYPE_CHECKING:
     from waydroid_helper.waydroid import Waydroid
@@ -47,7 +42,6 @@ class ExtensionsPage(Gtk.Box):
 
         self._navigation_view = navigation_view
         self.set_property("waydroid", waydroid)
-        self._task = Task()
         self._updating_switcher = False
 
         self.extension_manager = manager or ExtensionManager(waydroid=waydroid)
@@ -56,7 +50,13 @@ class ExtensionsPage(Gtk.Box):
         self._outer_stack = Gtk.Stack()
         self._outer_stack.set_vexpand(True)
         self._outer_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.append(self._outer_stack)
+        self._overlay = Adw.ToastOverlay(child=self._outer_stack)
+        self.append(self._overlay)
+        self._pending_result: bool | None = None
+        self._toast: Adw.Toast | None = None
+        self.connect("map", self._show_refresh_result)
+        connect_weakly(self.extension_manager, "refresh-finished", self._on_refresh_finished)
+        connect_weakly(self.extension_manager, "notify::refreshing", self._on_refresh_started)
 
         # 1. Loading view.
         loading_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -113,7 +113,7 @@ class ExtensionsPage(Gtk.Box):
         self._browse_view = BrowseView(
             self.extension_manager,
             on_open_detail=self.open_detail_page,
-            on_retry=lambda: self._task.create_task(self.refresh()),
+            on_retry=lambda: Task.create_task(self.refresh()),
         )
 
         self._inner_stack.add_named(self._installed_view, "installed")
@@ -126,9 +126,9 @@ class ExtensionsPage(Gtk.Box):
         self._initial_tab_chosen = False
         self._select_tab("browse")
 
-        self.extension_manager.connect("notify::state", self._on_manager_state_changed)
-        self.extension_manager.connect("catalog-updated", self._on_data_changed)
-        self.extension_manager.connect("installed-changed", self._on_data_changed)
+        connect_weakly(self.extension_manager, "notify::state", self._on_manager_state_changed)
+        connect_weakly(self.extension_manager, "catalog-updated", self._on_data_changed)
+        connect_weakly(self.extension_manager, "installed-changed", self._on_data_changed)
 
         # Sync if already initialized synchronously.
         self._sync_state()
@@ -207,9 +207,46 @@ class ExtensionsPage(Gtk.Box):
         page.prompt_install(release.id)
 
     def _on_quick_uninstall(self, extension_id: str) -> None:
-        self._task.create_task(
+        Task.create_task(
             confirm_and_uninstall(self.get_root(), self.extension_manager, extension_id)
         )
+
+    def _on_refresh_started(self, manager: ExtensionManager, _pspec) -> None:
+        if manager.refreshing:
+            self._pending_result = None
+            if self._toast is not None:
+                self._toast.dismiss()
+                self._toast = None
+
+    def _on_refresh_finished(self, _manager: ExtensionManager, success: bool) -> None:
+        # Instance details preload this page while another tab is visible.
+        # Start the toast timeout only when the user can actually see it.
+        self._pending_result = success
+        if self.get_mapped():
+            self._show_refresh_result()
+
+    def _show_refresh_result(self, *_args) -> None:
+        success = self._pending_result
+        if success is None:
+            return
+        self._pending_result = None
+        if success:
+            title = _("Extension list is up to date")
+        elif self.extension_manager.state == ExtensionManagerState.READY:
+            title = _("Update failed. Showing the saved list.")
+        else:
+            title = _("Could not update the extension list")
+
+        toast = Adw.Toast.new(title)
+        toast.set_timeout(3 if success else 7)
+        if not success:
+            toast.set_button_label(_("Retry"))
+            connect_weakly(toast, "button-clicked", self._retry_refresh)
+        self._toast = toast
+        self._overlay.add_toast(toast)
+
+    def _retry_refresh(self, _toast: Adw.Toast) -> None:
+        Task.create_task(self.refresh())
 
     async def refresh(self) -> None:
         await self.extension_manager.refresh_catalog()

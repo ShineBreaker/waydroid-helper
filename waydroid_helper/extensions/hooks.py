@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -14,7 +13,7 @@ from waydroid_helper.extensions.models import (
     OperationKind,
     Release,
 )
-from waydroid_helper.util.abx_reader import AbxReader
+from waydroid_helper.util.abx_reader import read_android_xml
 from waydroid_helper.util.log import logger
 
 ANDROID_RUNTIME_ACTIONS = {"rm_apk", "clear_apk_data"}
@@ -50,26 +49,18 @@ def resolve_hook_steps(
 
     for step in raw_steps:
         for action, args in step.items():
-            if action == "rm_overlay_rw":
+            if action in ("rm_overlay_rw", "rm_data"):
                 paths = [expand_hook_vars(str(p), var_map) for p in args]
                 if paths:
-                    host_steps.append({"action": "rm_overlay_rw", "paths": paths})
-            elif action == "rm_data":
-                paths = [expand_hook_vars(str(p), var_map) for p in args]
-                if paths:
-                    host_steps.append({"action": "rm_data", "paths": paths})
+                    host_steps.append({"action": action, "paths": paths})
             elif action == "cp_to_data":
                 src = expand_hook_vars(str(args["src"]), var_map)
                 dest = expand_hook_vars(str(args["dest"]), var_map)
                 host_steps.append({"action": "cp_to_data", "src": src, "dest": dest})
-            elif action == "rm_apk":
+            elif action in ANDROID_RUNTIME_ACTIONS:
                 apks = [expand_hook_vars(str(a), var_map) for a in args]
                 if apks:
-                    runtime_steps.append({"action": "rm_apk", "apks": apks})
-            elif action == "clear_apk_data":
-                apks = [expand_hook_vars(str(a), var_map) for a in args]
-                if apks:
-                    runtime_steps.append({"action": "clear_apk_data", "apks": apks})
+                    runtime_steps.append({"action": action, "apks": apks})
             else:
                 logger.warning(f"Ignoring unknown hook action: {action}")
 
@@ -86,17 +77,9 @@ def resolve_installed_apk_data_paths(
         return []
 
     try:
-        with packages_xml.open("rb") as fh:
-            header = fh.read(4)
-            if header == b"ABX\0":
-                content = AbxReader(str(packages_xml)).to_xml_string()
-            else:
-                fh.seek(0)
-                content = fh.read().decode("utf-8", errors="replace")
-
         remaining = set(apks)
         paths: list[str] = []
-        tree = ET.fromstring(content)
+        tree = read_android_xml(packages_xml)
         for package in tree.findall("package"):
             name = package.get("name")
             code_path = package.get("codePath", "")
@@ -117,19 +100,25 @@ def resolve_installed_apk_data_paths(
         return []
 
 
-def install_seccomp_changes(
-    extension_id: str,
+def install_seccomp_syscalls(
     target_release: Release,
     existing_installed: InstalledPackage | None,
     conflicting_installed: list[InstalledPackage],
-) -> dict[str, list[str]]:
-    """Collect requester updates for the host capability check and transaction."""
-    changes: dict[str, list[str]] = {
-        pkg.extension_id: [] for pkg in conflicting_installed if pkg.hooks.seccomp_allow
+) -> set[str]:
+    syscalls = set(target_release.hooks.seccomp_allow)
+    if existing_installed is not None:
+        syscalls.update(existing_installed.hooks.seccomp_allow)
+    for package in conflicting_installed:
+        syscalls.update(package.hooks.seccomp_allow)
+    return syscalls
+
+
+def seccomp_update_step(syscalls: set[str], restore: tuple[str, ...]) -> dict[str, Any]:
+    return {
+        "action": "update_seccomp",
+        "allow": sorted(syscalls.difference(restore)),
+        "restore": sorted(syscalls.intersection(restore)),
     }
-    if target_release.hooks.seccomp_allow or (existing_installed and existing_installed.hooks.seccomp_allow):
-        changes[extension_id] = list(target_release.hooks.seccomp_allow)
-    return changes
 
 
 def build_install_execution_plan(
@@ -139,7 +128,6 @@ def build_install_execution_plan(
     archive_path: Path,
     existing_installed: InstalledPackage | None,
     conflicting_installed: list[InstalledPackage],
-    extension_id: str,
     *,
     restore_seccomp: tuple[str, ...] = (),
 ) -> ExecutionPlan:
@@ -200,6 +188,10 @@ def build_install_execution_plan(
     # 4. Extract newly built overlay archive.
     plan.host_steps.append({"action": "extract_overlay", "archive": str(archive_path)})
 
+    syscalls = install_seccomp_syscalls(target_release, existing_installed, conflicting_installed)
+    if syscalls:
+        plan.host_steps.append(seccomp_update_step(syscalls, restore_seccomp))
+
     # 5. Apply aggregated Waydroid properties and run offline upgrade ONCE if needed.
     # Avoid removing keys that the newly installed release is immediately setting.
     effective_remove = sorted(props_to_remove - set(props_to_set.keys()))
@@ -218,18 +210,11 @@ def build_install_execution_plan(
     plan.host_steps.extend(post_host)
     plan.post_runtime_steps.extend(post_rt)
 
-    changes = install_seccomp_changes(extension_id, target_release, existing_installed, conflicting_installed)
-    if changes:
-        plan.host_steps.append({
-            "action": "set_seccomp_allow",
-            "extensions": changes,
-            "restore": list(restore_seccomp),
-        })
     return plan
 
 
 def build_uninstall_execution_plan(
-    installed: InstalledPackage, *, restore_seccomp: tuple[str, ...] = ()
+    installed: InstalledPackage, *, restore_seccomp: tuple[str, ...] = (), config_changes: dict[str, str] | None = None
 ) -> ExecutionPlan:
     """Build a unified, minimal-pkexec ExecutionPlan for uninstalling an extension."""
     plan = ExecutionPlan()
@@ -246,23 +231,17 @@ def build_uninstall_execution_plan(
             {"action": "rm_overlay_manifest", "files": list(installed.installed_files)}
         )
 
-    if installed.props:
-        plan.host_steps.append(
-            {
-                "action": "set_props",
-                "set": {},
-                "remove": sorted(set(installed.props)),
-            }
-        )
+    if hooks.seccomp_allow:
+        plan.host_steps.append(seccomp_update_step(set(hooks.seccomp_allow), restore_seccomp))
+
+    if installed.props or config_changes:
+        step: dict[str, Any] = {"action": "set_props", "set": {}, "remove": sorted(set(installed.props))}
+        if config_changes:
+            step["config"] = config_changes
+        plan.host_steps.append(step)
         plan.host_steps.append({"action": "upgrade_offline"})
         plan.props_changed = True
 
     plan.host_steps.extend(post_host)
     plan.post_runtime_steps.extend(post_rt)
-    if hooks.seccomp_allow:
-        plan.host_steps.append({
-            "action": "set_seccomp_allow",
-            "extensions": {installed.extension_id: []},
-            "restore": list(restore_seccomp),
-        })
     return plan

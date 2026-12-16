@@ -17,6 +17,18 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: waydroid_helper/extensions/ui/extensions_page.py:234
+msgid "Extension list is up to date"
+msgstr ""
+
+#: waydroid_helper/extensions/ui/extensions_page.py:236
+msgid "Update failed. Showing the saved list."
+msgstr ""
+
+#: waydroid_helper/extensions/ui/extensions_page.py:238
+msgid "Could not update the extension list"
+msgstr ""
+
 #: waydroid_helper/window.py:87
 msgid "_Preferences"
 msgstr ""
@@ -267,12 +279,6 @@ msgstr ""
 msgid ""
 "Use the button below to add your first shared folder. For file sharing to "
 "work, you need to have <a href='https://bindfs.org/'>bindfs</a> installed."
-msgstr ""
-
-#: waydroid_helper/shared_folder.py:420
-msgid ""
-"Shared folders require the systemd services waydroid-monitor.service and "
-"waydroid-mount.service, which this system does not provide."
 msgstr ""
 
 #. Red colored text for architecture error
@@ -1661,7 +1667,7 @@ msgid "Choose a shared folder"
 msgstr ""
 
 #: waydroid_helper/controller/app/emulator_tools.py:206
-msgid "This folder is outside Android shared storage."
+msgid "This folder is outside the current Android user's shared storage."
 msgstr ""
 
 #: waydroid_helper/controller/app/emulator_tools.py:236
@@ -2339,6 +2345,68 @@ msgstr ""
 
 #: waydroid_helper/host_integration.py
 msgid "Could not check host components"
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+#: waydroid_helper/controller/widgets/components/analog_stick.py
+msgctxt "Controller Widgets"
+msgid "Reset delay (ms)"
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+#: waydroid_helper/controller/widgets/components/analog_stick.py
+msgctxt "Controller Widgets"
+msgid ""
+"Wait time between lifting and re-pressing the virtual finger at the "
+"boundary. Try 24 ms if camera movement stalls on reset."
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+msgctxt "Controller Widgets"
+msgid "Release finger when idle"
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+msgctxt "Controller Widgets"
+msgid ""
+"Automatically lift the virtual camera finger after the mouse stays still, "
+"returning it to the start point for the next move."
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+msgctxt "Controller Widgets"
+msgid "Idle release delay (ms)"
+msgstr ""
+
+#: waydroid_helper/controller/widgets/components/aim.py
+msgctxt "Controller Widgets"
+msgid ""
+"Time to wait without mouse movement before lifting the virtual camera finger."
+msgstr ""
+
+#: waydroid_helper/controller/app/emulator_device_settings.py:68
+msgid "Input"
+msgstr ""
+
+#: waydroid_helper/controller/app/emulator_device_settings.py:18
+msgid "Pass through unmapped keys and mouse events"
+msgstr ""
+
+#: waydroid_helper/controller/app/emulator_device_settings.py:19
+msgid ""
+"Send unbound keys, mouse clicks and scrolling directly to Waydroid through "
+"Wayland. Mappings and shortcuts still take priority. Input recording "
+"temporarily uses scrcpy."
+msgstr ""
+
+#: waydroid_helper/shared_folder.py:420
+msgid ""
+"Shared folders require the systemd services waydroid-monitor.service and "
+"waydroid-mount.service, which this system does not provide."
+msgstr ""
+
+#: waydroid_helper/controller/app/emulator_tools.py:206
+msgid "This folder is outside Android shared storage."
 msgstr ""
 
 #: waydroid_helper/main.py:31

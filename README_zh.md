@@ -91,7 +91,15 @@ Flatpak 版运行在 GNOME 51 沙盒环境中，默认内置 Casilda 内嵌窗�
    ./waydroid-helper.AppImage
    ```
 
-> **注意**：AppImage 用户如需使用共享文件夹，还需手动在宿主机配置 D-Bus 与 systemd 服务文件，详见[共享文件夹不工作](#共享文件夹不工作)。
+AppImage 会先解包再启动。如果 `/tmp` 空间不足或以 `noexec` 挂载，请在可执行的文件系统上选一个可写目录，预留至少 400 MiB。
+
+```sh
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/waydroid-helper"
+mkdir -p "$cache_dir"
+TMPDIR="$cache_dir" ./waydroid-helper.AppImage
+```
+
+共享文件夹使用宿主机的 D-Bus 和 systemd 服务。若发行版软件包尚未提供这些服务，请[安装宿主包](#安装宿主包waydroid-helper-hosttargz)。
 
 ### 4. 手动构建和安装
 
@@ -119,7 +127,7 @@ sudo meson install -C build --no-rebuild
 
 ## Casilda 内嵌窗口（测试版）
 
-在实例详情的「按键映射器」中点击「试用内嵌窗口」，即可在同一个窗口中使用 Android 和按键映射。也可以运行 `waydroid-helper --emulator`。如果默认会话正在运行，窗口会先询问是否重启该会话。关闭内嵌窗口会停止它启动的会话。
+在实例详情的“按键映射器”中点击“试用内嵌窗口”，即可在同一个窗口中使用 Android 和按键映射。也可以运行 `waydroid-helper --emulator`。如果默认会话正在运行，窗口会先询问是否重启该会话。关闭内嵌窗口会停止它启动的会话。
 
 内嵌窗口使用 [Waydroid Helper 维护的 Casilda 分支](https://github.com/waydroid-helper/casilda)，基于 [GNOME GitLab 上的上游 Casilda](https://gitlab.gnome.org/jpu/casilda) 1.6.0，构建时固定到具体提交。
 
@@ -140,7 +148,7 @@ sudo meson install -C build --no-rebuild
 
 ### ADB 显示 unauthorized，Waydroid 里看不到授权窗口
 
-`adb devices` 显示 Waydroid 实例为 `unauthorized` 时，先查看 **Waydroid 的 Android 窗口**。如果能看到「允许 USB 调试吗？」，点击「允许」即可。即使通过 TCP 连接，Android 也会使用这个标题。
+`adb devices` 显示 Waydroid 实例为 `unauthorized` 时，先查看 **Waydroid 的 Android 窗口**。如果能看到“允许 USB 调试吗？”，点击“允许”即可。即使通过 TCP 连接，Android 也会使用这个标题。
 
 在 Droidspaces 中运行的 Waydroid（Android 13 / LineageOS 20）上，授权框可能一闪就消失。此时 `adbd` 已通过 TCP 5555 监听，但 `service.adb.tcp.port` 仍为空。SystemUI 因此按 USB 连接处理授权请求，收到宿主内核报告的 USB 断开状态后立即关闭弹窗。已获授权的密钥仍可连接，需要确认的密钥会一直显示 `unauthorized`。[SystemUI 授权窗口源码](https://github.com/LineageOS/android_frameworks_base/blob/lineage-20.0/packages/SystemUI/src/com/android/systemui/usb/UsbDebuggingActivity.java)
 
@@ -152,7 +160,7 @@ adb disconnect 192.168.240.112:5555
 adb connect 192.168.240.112:5555
 ```
 
-在 Waydroid 弹窗中点击「允许」，再运行 `adb devices`，该实例应显示为 `device`。端口属性只对本次 Android 启动有效。重启后若再次遇到相同问题，可重复上述步骤。
+在 Waydroid 弹窗中点击“允许”，再运行 `adb devices`，该实例应显示为 `device`。端口属性只对本次 Android 启动有效。重启后若再次遇到相同问题，可重复上述步骤。
 
 ### 共享文件夹不工作
 启用 systemd 服务
@@ -161,24 +169,7 @@ systemctl --user enable waydroid-monitor.service --now
 sudo systemctl enable waydroid-mount.service --now
 ```
 
-对于 AppImage 用户，需要将 D-Bus 配置文件和 systemd 单元文件复制到对应的系统目录：
-
-```
-usr
-├── lib
-│   └── systemd
-│       ├── system
-│       │   └── waydroid-mount.service
-│       └── user
-│           └── waydroid-monitor.service
-└── share
-    ├── dbus-1
-    │   ├── system.d
-    │   │   └── id.waydro.Mount.conf
-    │   └── system-services
-    │       └── id.waydro.Mount.service
-
-```
+AppImage 和 Flatpak 用户可通过[宿主包](#安装宿主包waydroid-helper-hosttargz)安装服务、可执行文件和策略文件。
 
 #### 宿主显示已挂载，Android 里的目录仍然是空的
 
