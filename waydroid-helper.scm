@@ -96,7 +96,7 @@ in the sdist.")
 (define-public waydroid-helper
   (package
     (name "waydroid-helper")
-    (version "0.3.1")
+    (version "0.3.3")
     (source
      (local-file (dirname (current-filename)) "waydroid-helper-src"
                  #:recursive? #t
