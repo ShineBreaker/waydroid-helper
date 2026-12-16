@@ -343,6 +343,11 @@ class MappingWindow(Adw.Window):
             self.scrcpy_lifecycle.start()
             self.connect("notify::is-active", self._on_input_focus_changed)
 
+        # 无头/脚本场景：可通过环境变量预加载一套布局
+        layout_path = os.environ.get("WAYDROID_HELPER_LAYOUT")
+        if layout_path:
+            GLib.idle_add(self._load_layout_from_path, layout_path)
+
     def _show_adb_authorization(self):
         self.show_notification(self.ADB_AUTHORIZATION_MESSAGE, duration_ms=8000)
 
@@ -393,11 +398,6 @@ class MappingWindow(Adw.Window):
 
     def setup_window(self) -> None:
         raise NotImplementedError
-
-        # 无头/脚本场景：可通过环境变量预加载一套布局
-        layout_path = os.environ.get("WAYDROID_HELPER_LAYOUT")
-        if layout_path:
-            GLib.idle_add(self._load_layout_from_path, layout_path)
 
     def _load_layout_from_path(self, layout_path: str, attempt: int = 0) -> bool:
         if not os.path.exists(layout_path):
