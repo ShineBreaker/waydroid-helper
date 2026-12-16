@@ -16,8 +16,8 @@ the Casilda view and gamepad mapping inside the management window
 - a privileged helper shell script (`waydroid-cli`) invoked through
   `pkexec` under a polkit policy
 
-Two directories carry the whole UI: `waydroid_helper/` (Python) and `data/ui/`
-(GtkBuilder XML).
+The UI is split between Python in `waydroid_helper/` (top-level pages now live
+under `waydroid_helper/ui/`) and GtkBuilder XML in `data/ui/`.
 
 ## Build and test
 
@@ -29,9 +29,11 @@ meson setup --prefix /usr build
 ninja -C build install
 ```
 
-Upstream deleted the test suite and the `meson test` target in 0.3.0; this
-fork follows that. There is no automated test step. Verify a change by building
-it and running the app, and keep these cheap checks clean:
+Upstream deleted the old test suite and the `meson test` target in 0.3.0; this
+fork follows that. The only test left in the tree is the standalone
+`tests/test_extension_refresh.py` unittest regression, which is not wired
+into Meson. Verify a change by building it and running the app, and keep
+these cheap checks clean:
 
 ```bash
 python3 -m compileall -q waydroid_helper
@@ -65,6 +67,7 @@ controller/app/        GTK adapters: window, input router, mode controller,
 controller/ui/         menus and styles
 controller/widgets/     base widget, components, decorators, config system
 controller/platform/   wayland and x11 backends
+controller/gamepad/    gamepad artwork, diagram, hardware, layout
 ```
 
 Two conventions hold the layers apart:
@@ -94,8 +97,8 @@ stream.
 Files are installed by explicit lists, so a new file that is not registered
 silently does not ship.
 
-- Python source: add the path to the matching list in
-  `waydroid_helper/meson.build`.
+- Python source: add the path to the matching directory list in the
+  `module_files` mapping in `waydroid_helper/meson.build`.
 - Translatable Python source or `.ui` file: also add it to `po/POTFILES`.
   A file missing from `POTFILES` produces no translation entries.
 - New locale: add it to `po/LINGUAS`. `waydroid-helper.spec` collects installed
@@ -243,6 +246,5 @@ not start `release.yml`. `release.yml` builds the AppImage and the Flatpak
 and publishes the GitHub Release. `.github/workflows/obs.yml` stays in the
 tree and remains disabled in the repository settings.
 `appimage/build.sh` installs into a throwaway tree and packages it with
-PyInstaller (`appimage/build.py`); it needs `meson`, `ninja`, `rsvg-convert`,
-`fakeroot` and the host's `adb`. `flatpak/build.sh` builds the Flatpak from
-`flatpak/`.
+PyInstaller; it needs `meson`, `ninja`, `rsvg-convert`, `fakeroot` and the
+host's `adb`. `flatpak/build.sh` builds the Flatpak from `flatpak/`.
