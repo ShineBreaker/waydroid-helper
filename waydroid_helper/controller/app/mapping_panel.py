@@ -1,20 +1,18 @@
-"""Input-device tabs and the dedicated editing header for the embedded window."""
+"""Helper profile selection and editing on the embedded mapping canvas."""
 
 from gettext import gettext as _
 
-from gi.repository import Adw, GObject, Gtk, Pango
+from gi.repository import Adw, GObject, Gtk
 
-from waydroid_helper.controller.app.emulator_preferences import (
-    add_hint_opacity,
-    add_switch_row,
-)
+from waydroid_helper.controller.app.emulator_editor import EditorSession
+from waydroid_helper.controller.app.emulator_preferences import add_hint_opacity
 from waydroid_helper.controller.app.mapping_profiles import ProfileLibrary
+from waydroid_helper.ui.popovers import choice_factory
 
 
 class MappingPanel:
-    def __init__(self, window, button):
+    def __init__(self, window, button) -> None:
         self.window = window
-        self.button = button
         self.popover = button.get_popover()
         root = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -26,17 +24,15 @@ class MappingPanel:
         )
         root.set_size_request(295, -1)
         self.popover.set_child(root)
-        self.tabs = None
+        self.tabs: Adw.ToggleGroup | Adw.ViewStack | None = None
         if len(ProfileLibrary.INPUTS) > 1:
             labels = (_("Keyboard and mouse"), _("Gamepad"))
             if hasattr(Adw, "ToggleGroup"):
                 self.tabs = Adw.ToggleGroup(homogeneous=True)
                 for kind, label in zip(ProfileLibrary.INPUTS, labels):
                     self.tabs.add(Adw.Toggle(name=kind, label=label))
-                self.tabs.connect(
-                    "notify::active-name",
-                    lambda tabs, _: self.select(tabs.get_active_name()),
-                )
+                tab_signal = "notify::active-name"
+                tab_getter = self.tabs.get_active_name
                 root.append(self.tabs)
             else:
                 self.tabs = Adw.ViewStack()
@@ -46,10 +42,8 @@ class MappingPanel:
                     Adw.ViewSwitcher(stack=self.tabs, policy=Adw.ViewSwitcherPolicy.WIDE)
                 )
                 root.append(self.tabs)
-                self.tabs.connect(
-                    "notify::visible-child-name",
-                    lambda tabs, _: self.select(tabs.get_visible_child_name()),
-                )
+                tab_signal = "notify::visible-child-name"
+                tab_getter = self.tabs.get_visible_child_name
         self.pages = Gtk.Stack(vhomogeneous=False)
         root.append(self.pages)
         self.empty = Adw.StatusPage(icon_name="document-new-symbolic")
@@ -64,7 +58,7 @@ class MappingPanel:
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.pages.add_named(body, "profiles")
-        self.choices = Gtk.DropDown()
+        self.choices = Gtk.DropDown(list_factory=choice_factory())
         self.choice_handler = self.choices.connect("notify::selected", self._choose)
         body.append(self.choices)
         buttons = Gtk.Box(homogeneous=True, spacing=6)
@@ -79,25 +73,30 @@ class MappingPanel:
         body.append(buttons)
         hint_group = Adw.PreferencesGroup()
         body.append(hint_group)
-        self.hints = add_switch_row(hint_group, _("Show control hints (F12)"))
-        self.hint_handler = self.hints.connect(
-            "notify::active", lambda *_: window.toggle_all_widgets_transparency()
+        self.hints = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.hint_row = Adw.ActionRow(activatable_widget=self.hints, use_markup=False)
+        self.hint_row.add_suffix(self.hints)
+        hint_group.add(self.hint_row)
+        window.bind_property(
+            "hints-visible", self.hints, "active",
+            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE,
         )
         opacity = add_hint_opacity(hint_group, _("Opacity"), window.preferences)
         self.hints.bind_property(
             "active", opacity, "sensitive", GObject.BindingFlags.SYNC_CREATE
         )
+        if self.tabs is not None:
+            self.tabs.connect(tab_signal, lambda *_: self.select(tab_getter()))
         self.popover.connect("show", lambda *_: self.refresh())
 
     def act(self, callback):
-        self.button.popdown()
+        self.popover.popdown()
         callback()
 
     def select(self, kind):
         if kind and kind != self.window.profiles.kind:
             self.window.select_input(kind)
-        if hasattr(self, "pages"):
-            self.refresh()
+        self.refresh()
 
     def _choose(self, combo, _prop):
         index = combo.get_selected()
@@ -134,62 +133,49 @@ class MappingPanel:
                     Gtk.INVALID_LIST_POSITION,
                 )
             )
-        with self.hints.handler_block(self.hint_handler):
-            self.hints.set_active(
-                not self.window.widget_transparency_controller.is_transparent
-            )
 
 
-class MappingEditorBar:
+class HelperEditor(EditorSession):
+    """Edit Helper profiles on the existing mapping canvas."""
+
     def __init__(self, window):
-        self.widget = Adw.HeaderBar(
-            show_start_title_buttons=False, show_end_title_buttons=False
+        super().__init__(
+            window,
+            window.canvas,
+            tool=(_("Rename"), "document-edit-symbolic", self.rename),
+            cancel=lambda: window.finish_profile(False),
+            save=lambda: window.finish_profile(True),
         )
-        self.window = window
-        self.widget.add_css_class("flat")
-        if hasattr(self.widget, "set_show_title"):
-            self.widget.set_show_title(False)
-        else:
-            self.widget.set_title_widget(Gtk.Box())
-        actions = Gtk.Box(spacing=4)
-        self.widget.pack_end(actions)
-        self.title = Gtk.Label(
-            xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END
+
+    def mount(self):
+        self.window.edit_shade.set_visible(True)
+
+    def unmount(self):
+        self.window.edit_shade.set_visible(False)
+        # Removing a focused header button otherwise moves focus to a tab,
+        # bypassing the canvas keyboard controller until the next click.
+        self.window.focus_input()
+
+    def has_control_at(self, x, y):
+        return (
+            self.window.swipe_placement is not None
+            or self.window.workspace_manager.get_widget_at_position(x, y) is not None
         )
-        self.widget.pack_start(self.title)
-        self.tools = []
-        for label, icon, callback in [
-            (_("Tutorial"), "help-browser-symbolic", self.tutorial),
-            (_("Rename"), "document-edit-symbolic", self.rename),
-            (_("Clear"), "edit-clear-all-symbolic", self.clear),
-        ]:
-            button = Gtk.Button(tooltip_text=label)
-            button.add_css_class("flat")
-            content = Gtk.Box(spacing=4)
-            content.append(Gtk.Image(icon_name=icon))
-            text = Gtk.Label(label=label)
-            content.append(text)
-            button.set_child(content)
-            self.tools.append(text)
-            button.connect("clicked", lambda _, f=callback: f())
-            actions.append(button)
-        cancel = Gtk.Button(label=_("Cancel"))
-        cancel.connect("clicked", lambda *_: window.finish_profile(False))
-        actions.append(cancel)
-        self.save = Gtk.Button(label=_("Save"))
-        self.save.add_css_class("suggested-action")
-        self.save.connect("clicked", lambda *_: window.finish_profile(True))
-        actions.append(self.save)
+
+    def reset(self):
+        self.window.clear_all_selections()
+
+    def show_menu(self):
+        width, height = self.window.screen_geometry.get_host_resolution()
+        self.window.menu_manager.show_widget_creation_menu(width // 2, height // 2)
 
     def sync(self):
         edit = self.window.profiles.edit
         if edit:
-            self.title.set_text(_("Editing profile · %s") % edit.name)
-            self.save.set_sensitive(self.window.profiles.dirty())
-
-    def compact(self, value):
-        for label in self.tools:
-            label.set_visible(not value)
+            issue = self.window.check_bindings()
+            self.header.title.set_text(issue or _("Editing profile · %s") % edit.name)
+            self.header.title.set_tooltip_text(issue)
+            self.header.save.set_sensitive(not issue and self.window.profiles.dirty())
 
     def rename(self):
         from waydroid_helper.controller.app.mapping_profiles_dialog import (
@@ -207,29 +193,5 @@ class MappingEditorBar:
         ask_profile_text(self.window, _("Rename profile"), edit.name, update)
 
     def clear(self):
-        self.window.on_clear_widgets(None)
+        self.window.clear_widgets()
         self.sync()
-
-    def tutorial(self):
-        from waydroid_helper.controller.app.emulator_preferences import (
-            EmulatorPreferences,
-        )
-
-        sheet = EmulatorPreferences(self.window, _("Tutorial"), height=330)
-        group = Adw.PreferencesGroup()
-        sheet.page.add(group)
-        for title, tip in [
-            (_("Add control"), _("Right-click the Android image to place a control.")),
-            (
-                _("Edit controls"),
-                _(
-                    "Click a key label and press the input to bind. Drag the control to move it. Open its settings to adjust it."
-                ),
-            ),
-            (
-                _("Save profile"),
-                _("Save applies this profile. Cancel restores your previous controls."),
-            ),
-        ]:
-            group.add(Adw.ActionRow(title=title, subtitle=tip))
-        sheet.present()

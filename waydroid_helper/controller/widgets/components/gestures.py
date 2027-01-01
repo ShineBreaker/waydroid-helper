@@ -1,10 +1,10 @@
 """Key, wheel or gamepad-triggered touchscreen gestures."""
 
 from gettext import gettext as _
+from waydroid_helper.controller.widgets.spec import SPECS
 from waydroid_helper.controller.widgets.base.placed_path import PlacedPath
 from waydroid_helper.controller.widgets.base.timed_gesture import TimedGesture
 from waydroid_helper.controller.widgets.base.paired_gesture import PairedGesture
-from waydroid_helper.controller.widgets.decorators import Editable
 from waydroid_helper.controller.widgets.config import (
     create_dropdown_config,
     create_slider_config,
@@ -13,8 +13,8 @@ from waydroid_helper.controller.widgets.config import (
 from waydroid_helper.util.numeric import clamp
 
 
-@Editable
 class Swipe(PlacedPath, TimedGesture):
+    SPEC = SPECS["swipe"]
     WIDGET_NAME = _("Swipe path")
     WIDGET_DESCRIPTION = _(
         "Drag on the Android screen to record a path. Press the bound key to replay it."
@@ -51,8 +51,8 @@ class Swipe(PlacedPath, TimedGesture):
 class Scroll(PairedGesture):
     DEFAULT_DURATION = 200
     DEFAULT_DISTANCE = 50
-    DEFAULT_BINDINGS = ("Up", "Down")
     ROW_ICONS = ("⌃", "⌄")
+    SPEC = SPECS["scroll"]
     WIDGET_NAME = _("Scroll gesture")
     WIDGET_DESCRIPTION = _(
         "Bind a key or wheel notch to scroll within the selected area"
@@ -84,6 +84,7 @@ class Scroll(PairedGesture):
 
 
 class Pinch(PairedGesture):
+    SPEC = SPECS["pinch"]
     WIDGET_NAME = _("Pinch zoom")
     WIDGET_DESCRIPTION = _(
         "Scroll the wheel in either direction to pinch in or out around this point"

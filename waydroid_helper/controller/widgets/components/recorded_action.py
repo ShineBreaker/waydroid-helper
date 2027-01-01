@@ -4,12 +4,12 @@ from gettext import gettext as _
 
 from gi.repository import Gtk
 
+from waydroid_helper.controller.widgets.spec import SPECS
 from waydroid_helper.controller.widgets.base import control_art as art
 
 from waydroid_helper.controller.core.event_bus import Event, EventType
 from waydroid_helper.controller.widgets.base.touch_control import TouchControl
-from waydroid_helper.controller.widgets.config import ConfigItem
-from waydroid_helper.controller.widgets.decorators import Editable
+from waydroid_helper.controller.widgets.config import ConfigBinding, ConfigItem
 
 
 class RecordingConfig(ConfigItem):
@@ -23,31 +23,27 @@ class RecordingConfig(ConfigItem):
     def bind_event_bus(self, event_bus):
         self.event_bus = event_bus
 
-    def create_ui_widget(self, changed):
+    def create_binding(self, changed):
         button = Gtk.Button()
-        self.set_value_to_ui(button, self.value)
+
+        def write(data):
+            count = len(data["events"]) if data else 0
+            button.set_label(_("Use latest recording (%d events attached)") % count)
 
         def capture(*_):
             def assign(data):
                 changed(self.key, data)
-                self.set_value_to_ui(button, data)
+                write(data)
 
             self.event_bus.emit(Event(EventType.COPY_RECORDING, self, assign))
 
-        button.connect("clicked", capture)
-        return button
-
-    def get_value_from_ui(self, widget):
-        return self.value
-
-    def set_value_to_ui(self, button, data):
-        count = len(data["events"]) if data else 0
-        button.set_label(_("Use latest recording (%d events attached)") % count)
+        write(self.value)
+        handler = button.connect("clicked", capture)
+        return ConfigBinding(button, lambda: self.value, write, ((button, handler),))
 
 
-@Editable
 class RecordedAction(TouchControl):
-    EMBEDDED_ONLY = True
+    SPEC = SPECS["recordedaction"]
     SETTINGS_SYMBOL = "record"
     WIDGET_NAME = _("Recorded action")
     WIDGET_DESCRIPTION = _(
@@ -86,11 +82,8 @@ class RecordedAction(TouchControl):
         cr.fill()
         art.caption(cr, x, y, "REC", 7)
 
-    def on_key_triggered(self, key_combination=None, event=None):
+    def on_key_triggered(self, event):
         self.event_bus.emit(
             Event(EventType.PLAY_RECORDING, self, self.get_config_value("recording"))
         )
-        return True
-
-    def on_key_released(self, key_combination=None, event=None):
         return True

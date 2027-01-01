@@ -1,5 +1,5 @@
 Name:           waydroid-helper
-Version:        0.3.3
+Version:        0.3.6
 Release:        0.%(date +%%Y%%m%%d.%%H)%{?dist}
 Summary:        A GUI application for Waydroid configuration and extension installation
 
@@ -132,10 +132,10 @@ meson compile -C build
 DESTDIR=%{buildroot} meson install -C build --no-rebuild
 %if %{with embedded_window}
 sh packaging/obs/install-private-casilda.sh %{buildroot} %{_libdir}
-install -Dm644 subprojects/casilda/COPYING %{buildroot}%{_datadir}/licenses/%{name}/Casilda-COPYING
+sh packaging/obs/install-subproject-license.sh casilda %{buildroot}%{_datadir}/licenses/%{name}/Casilda-COPYING
 %endif
 %if %{with gamepad}
-install -Dm644 subprojects/libmanette/COPYING %{buildroot}%{_datadir}/licenses/%{name}/libmanette-COPYING
+sh packaging/obs/install-subproject-license.sh libmanette %{buildroot}%{_datadir}/licenses/%{name}/libmanette-COPYING
 %endif
 %find_lang %{name}
 
@@ -181,6 +181,23 @@ install -Dm644 subprojects/libmanette/COPYING %{buildroot}%{_datadir}/licenses/%
 %{_prefix}/lib/systemd/user/waydroid-monitor.service
 
 %changelog
+* Sun Dec 27 2026 Rikka <ayasa0520@gmail.com> - 0.3.6-1
+- Open the embedded window by default where supported.
+- Add XtMapper 3.0.0 support and an editor for per-app profiles.
+- Customize window shortcuts and switch profiles during gameplay.
+- Support ordered key combinations and mouse Back and Forward buttons.
+- Update the bundled scrcpy server to 5.2 and track display changes.
+
+* Sun Dec 20 2026 Rikka <ayasa0520@gmail.com> - 0.3.5-1
+- Fix the disabled Save button in Extension Settings after changing a value.
+- Keep GTK signal handlers active while dialogs and pages are open.
+
+* Sun Dec 20 2026 Rikka <ayasa0520@gmail.com> - 0.3.4-1
+- Use the selected GPU and forward multi-touch input in the embedded window.
+- Add optional keyboard and mouse passthrough and support relative pointer motion.
+- Fix D-pad clicks, key swaps, macro scaling and mapping hint alignment.
+- Refresh the extension catalog and check minimum Helper versions.
+
 * Sun Dec 13 2026 Rikka <ayasa0520@gmail.com> - 0.3.3-1
 - Restore shared folders across sessions and reduce key mapping and gamepad latency.
 - Restore offline extension browsing and improve GPU selection and image version detection.

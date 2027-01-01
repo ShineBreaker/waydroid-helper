@@ -5,12 +5,12 @@ from .language import (
     load_saved_language_preference,
     read_language_preference,
 )
-from .models import CageConfig, DefaultHandlerConfig, RootConfig
+from .models import CageConfig, MapperInputConfig, RootConfig
 
 __all__ = [
     "ConfigManager",
     "CageConfig",
-    "DefaultHandlerConfig",
+    "MapperInputConfig",
     "RootConfig",
     "LANGUAGE_CHOICES",
     "apply_language_preference",

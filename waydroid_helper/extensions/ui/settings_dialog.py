@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gettext import gettext as _
 
-from gi.repository import Adw, GLib, GObject, Gtk, Pango
+from gi.repository import Adw, GLib, Gtk
 
 from waydroid_helper.compat_widget import Dialog, HeaderBar, MessageDialog, ToolbarView
 from waydroid_helper.extensions.manager import ExtensionManager
@@ -12,34 +12,9 @@ from waydroid_helper.extensions.models import InstalledPackage
 from waydroid_helper.extensions.settings import EnumSetting
 from waydroid_helper.extensions.ui.confirmation import show_error
 from waydroid_helper.ui.host_integration import show_host_install_dialog
-from waydroid_helper.util import Task
+from waydroid_helper.ui.popovers import choice_factory
+from waydroid_helper.util import Task, connect_weakly
 from waydroid_helper.util.host import MissingHostComponents
-
-
-def _choice_factory(*, popup: bool) -> Gtk.SignalListItemFactory:
-    """Let long property values wrap instead of ellipsizing them at 20 characters."""
-    def setup(_factory, item: Gtk.ListItem) -> None:
-        box = Gtk.Box(spacing=6)
-        box.append(Gtk.Label(
-            xalign=0, hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-            max_width_chars=40,
-        ))
-        if popup:
-            check = Gtk.Image.new_from_icon_name("object-select-symbolic")
-            item.bind_property(
-                "selected", check, "opacity", GObject.BindingFlags.SYNC_CREATE,
-                lambda _binding, selected: float(selected),
-            )
-            box.append(check)
-        item.set_child(box)
-
-    def bind(_factory, item: Gtk.ListItem) -> None:
-        item.get_child().get_first_child().set_text(item.get_item().get_string())
-
-    factory = Gtk.SignalListItemFactory()
-    factory.connect("setup", setup)
-    factory.connect("bind", bind)
-    return factory
 
 
 def settings_button(manager: ExtensionManager, installed: InstalledPackage) -> Gtk.Button:
@@ -76,7 +51,7 @@ class SettingsDialog(Dialog):
         view.add_top_bar(header)
         self._save = Gtk.Button(label=_("Save"), sensitive=False)
         self._save.add_css_class("suggested-action")
-        self._save.connect("clicked", lambda button: button.get_ancestor(SettingsDialog)._on_save())
+        connect_weakly(self._save, "clicked", self._on_save)
         header.pack_end(self._save)
         self.connect("close-request", lambda dialog: dialog._saving)
 
@@ -90,8 +65,8 @@ class SettingsDialog(Dialog):
         if variant:
             name = variant.name
         group.set_title(GLib.markup_escape_text(f"{name} · {installed.version}"))
-        selected_factory = _choice_factory(popup=False)
-        menu_factory = _choice_factory(popup=True)
+        selected_factory = choice_factory(popup=False)
+        menu_factory = choice_factory()
         for item in installed.settings:
             current = self._original[item.id]
             row = Adw.ComboRow(title=GLib.markup_escape_text(item.property))
@@ -110,18 +85,14 @@ class SettingsDialog(Dialog):
             row.set_selected(selected)
             self._rows[item.id] = row
             group.add(row)
-            row.connect("notify::selected", self._on_selection_changed, item)
+            connect_weakly(row, "notify::selected", self._on_selection, item)
 
         reset = Gtk.Button(label=_("Restore Defaults"), halign=Gtk.Align.END, margin_top=12)
         reset.add_css_class("flat")
-        reset.connect("clicked", lambda button: button.get_ancestor(SettingsDialog)._on_reset())
+        connect_weakly(reset, "clicked", self._on_reset)
         group.add(reset)
 
-    @staticmethod
-    def _on_selection_changed(row: Adw.ComboRow, _param, item: EnumSetting) -> None:
-        row.get_ancestor(SettingsDialog)._on_selection(row, item)
-
-    def _on_selection(self, row: Adw.ComboRow, item: EnumSetting) -> None:
+    def _on_selection(self, row: Adw.ComboRow, _param, item: EnumSetting) -> None:
         index = row.get_selected()
         value = item.choices[index] if index < len(item.choices) else None
         if value is not None and value != self._original[item.id]:
@@ -130,12 +101,12 @@ class SettingsDialog(Dialog):
             self._changes.pop(item.id, None)
         self._save.set_sensitive(bool(self._changes))
 
-    def _on_reset(self) -> None:
+    def _on_reset(self, _button) -> None:
         for item in self._installed.settings:
             default = self._installed.hooks.props[item.property]
             self._rows[item.id].set_selected(item.choices.index(default))
 
-    def _on_save(self) -> None:
+    def _on_save(self, _button) -> None:
         if self._saving or not self._changes:
             return
         self._saving = True

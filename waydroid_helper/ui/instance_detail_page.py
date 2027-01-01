@@ -8,18 +8,18 @@ from gettext import gettext as _
 import multiprocessing
 import os
 import signal
-from typing import cast
 import asyncio
 
 from waydroid_helper.build_features import EMBEDDED_WINDOW
 from waydroid_helper.util.state_waiter import wait_for_state
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from waydroid_helper.controller.app.window import create_keymapper
 from .infobar import InfoBar
 from .shared_folder import SharedFoldersWidget
 from waydroid_helper.util import Task, connect_weakly, logger
+from waydroid_helper.util.host import APP_ID
 from waydroid_helper.util.subprocess_manager import SubprocessManager, launch_helper
 from waydroid_helper.waydroid import Waydroid, WaydroidState
 from waydroid_helper.compat_widget import MessageDialog, NavigationPage, Spinner, StackToolbar
@@ -41,7 +41,6 @@ class InstanceDetailPage(NavigationPage):
         self.waydroid = waydroid
         self._navigation_view = navigation_view
         self.config = config
-        self._app: Gtk.Application | None = None
 
         # Use lazy loading for page instances
         self._props_page = None
@@ -58,6 +57,7 @@ class InstanceDetailPage(NavigationPage):
 
         self.keymapper_proc = None
         self.cage_job = None
+        self._update_key_mapping_buttons()
 
     def _on_destroy(self, widget: Gtk.Widget) -> None:
         """窗口销毁（含主程序退出）时同步终止残留的 cage 进程组"""
@@ -188,7 +188,7 @@ class InstanceDetailPage(NavigationPage):
         group.set_title(_("Key Mapper"))
 
         key_mapping_row = Adw.ActionRow.new()
-        key_mapping_row.set_title(_("Key Mapping Window"))
+        key_mapping_row.set_title(_("Key Mapping Window (Legacy)"))
         key_mapping_row.set_subtitle(
             _("Manage key mapping overlay window for game control")
         )
@@ -219,14 +219,23 @@ class InstanceDetailPage(NavigationPage):
         key_mapping_row.add_suffix(button_box)
         group.add(key_mapping_row)
 
+        # Without Casilda the legacy row is the only entry. Hide its group
+        # as well so the details page never shows an empty section heading.
+        Gio.Settings.new(APP_ID).bind(
+            "show-legacy-key-mapping-window",
+            key_mapping_row if EMBEDDED_WINDOW else group,
+            "visible",
+            Gio.SettingsBindFlags.GET,
+        )
         if not EMBEDDED_WINDOW:
             return group
 
         embedded_row = Adw.ActionRow(
-            title=_("Embedded Waydroid window (experimental)"),
+            title=_("Key Mapping Window"),
             subtitle=_("Use Android and its key mappings together in a Casilda window."),
         )
-        open_embedded = self._create_action_button(_("Try embedded window"))
+        open_embedded = self._create_action_button(_("Open"))
+        open_embedded.add_css_class("suggested-action")
         open_embedded.connect(
             "clicked", lambda button: Task.create_task(self._open_embedded_window(button))
         )
@@ -235,10 +244,6 @@ class InstanceDetailPage(NavigationPage):
         group.add(embedded_row)
 
         return group
-
-    def set_app(self, app: Gtk.Application):
-        self._app = app
-        self._update_key_mapping_buttons()
 
     def _update_key_mapping_buttons(self):
         """Update key mapping button status"""
@@ -385,33 +390,26 @@ class InstanceDetailPage(NavigationPage):
                 if not await self.waydroid.wait_for_boot(timeout=60):
                     raise RuntimeError(_("Android did not finish booting"))
 
-            # 直接打开窗口
-            if self._app:
-                if cage_command:
-                    display_name = cage_command.display_name
-                else:
-                    display_name = self.get_display().get_name()
-                self.keymapper_proc = multiprocessing.get_context('spawn').Process(target=create_keymapper,
-                                                                    args=(display_name,), name=f"KeyMapper-{display_name}")
-                self.keymapper_proc.start()
-
-                async def watch_process(p):
-                    await asyncio.to_thread(p.join)
-                    self._on_key_mapping_window_closed()
-
-                Task.create_task(watch_process(self.keymapper_proc))
-
-                self._update_key_mapping_buttons()
-                logger.debug("Key mapping window opened")
-
-            else:
-                logger.error("Cannot get application instance")
-
             root = self.get_root()
-            root = cast(Gtk.ApplicationWindow, root)
-            if root and hasattr(root, "minimize"):
-                root.minimize()
-                logger.debug("Main window minimized")
+            if not isinstance(root, Gtk.Window):
+                return
+
+            display_name = cage_command.display_name if cage_command else self.get_display().get_name()
+            self.keymapper_proc = multiprocessing.get_context("spawn").Process(
+                target=create_keymapper, args=(display_name,), name=f"KeyMapper-{display_name}"
+            )
+            self.keymapper_proc.start()
+
+            async def watch_process(process):
+                await asyncio.to_thread(process.join)
+                self._on_key_mapping_window_closed()
+
+            Task.create_task(watch_process(self.keymapper_proc))
+            self._update_key_mapping_buttons()
+            logger.debug("Key mapping window opened")
+
+            root.minimize()
+            logger.debug("Main window minimized")
         except Exception as e:
             logger.error(f"Failed to open key mapping window: {e}")
             self.keymapper_proc = None
@@ -436,15 +434,13 @@ class InstanceDetailPage(NavigationPage):
 
             parent_window = self.get_root()
 
-            # 必须在 Python 侧保留强引用；否则 connect_weakly 绑定的方法会因为 self 被回收而失效
-            # （GTK 侧仍可能显示对话框，但 Python 回调已经断开）。
-            self._key_mapping_settings_dialog = KeyMappingPreferenceDialog(
+            dialog = KeyMappingPreferenceDialog(
                 title=_("Key Mapping Preferences"),
                 parent=parent_window,
                 config=self.config,
             )
 
-            self._key_mapping_settings_dialog.present()
+            dialog.present()
 
         except Exception as e:
             logger.error(f"Failed to open key mapping preferences dialog: {e}")

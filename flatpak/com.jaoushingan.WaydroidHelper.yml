@@ -126,14 +126,22 @@ modules:
     sources:
       - type: dir
         path: ..
-        skip: [.git, .build, .flatpak-builder, .venv, venv, AppDir, core, build, dist, casilda, libmanette, __pycache__]
-      - type: archive
-        url: https://codeload.github.com/waydroid-helper/casilda/tar.gz/0f419d213c16f01e1a51bb17d45488d3565b0cb1
-        dest-filename: casilda.tar.gz
-        sha256: 27c9377912f811d1830c0435a4ac1bdf2334348378c6686edc481c912f192bc2
-        dest: subprojects/casilda
-      - type: archive
+        skip: [.git, .build, .flatpak-builder, .venv, venv, AppDir, core, build, dist, subprojects, __pycache__]
+      # Keep local checkouts out of the sandbox. Meson extracts the pinned
+      # archives from packagecache with --wrap-mode=nodownload.
+      - type: file
+        path: ../subprojects/casilda.wrap
+        dest: subprojects
+      - type: file
+        url: https://codeload.github.com/waydroid-helper/casilda/tar.gz/a1b4de68907073c92b66ce1f810f94ade698f546
+        dest-filename: casilda-a1b4de68907073c92b66ce1f810f94ade698f546.tar.gz
+        sha256: af3b9482f6d9864374bb05a73720ec238315046f41df808fa67f8f9b02faa892
+        dest: subprojects/packagecache
+      - type: file
+        path: ../subprojects/libmanette.wrap
+        dest: subprojects
+      - type: file
         url: https://codeload.github.com/waydroid-helper/libmanette/tar.gz/f04d4ebaac8043dc54570769f441ef421ba7042a
-        dest-filename: libmanette.tar.gz
+        dest-filename: libmanette-f04d4ebaac8043dc54570769f441ef421ba7042a.tar.gz
         sha256: 909afc1a9d6a7ebfda13fd9ded30ddaebdd494433859ac1e6504b42433294384
-        dest: subprojects/libmanette
+        dest: subprojects/packagecache

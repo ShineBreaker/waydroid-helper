@@ -25,7 +25,7 @@ class CageConfig(GObject.Object):
     confine_pointer = GObject.Property(type=bool, default=False)
 
 
-class DefaultHandlerConfig(GObject.Object):
+class MapperInputConfig(GObject.Object):
 
     keyboard_inject_mode = GObject.Property(type=str, default="mixed")
     mouse_natural_scroll = GObject.Property(type=bool, default=True)
@@ -58,7 +58,7 @@ class RootConfig(GObject.Object):
         SettingsBinding("hide_titlebar", "cage-hide-titlebar", "b"),
         SettingsBinding("confine_pointer", "cage-confine-pointer", "b"),
     )
-    DEFAULT_HANDLER_SETTINGS = (
+    MAPPER_INPUT_SETTINGS = (
         SettingsBinding(
             "keyboard_inject_mode",
             "default-handler-keyboard-inject-mode",
@@ -72,13 +72,14 @@ class RootConfig(GObject.Object):
         ),
         SettingsBinding("mouse_hover", "default-handler-mouse-hover", "b"),
     )
-    SETTINGS_GROUPS = (
-        ("cage", CAGE_SETTINGS),
-        ("default_handler", DEFAULT_HANDLER_SETTINGS),
-    )
-    
+    def _settings_groups(self):
+        # The names are keys in the legacy JSON format, independent of the
+        # Python attributes that own the current GObject settings.
+        yield "cage", self.cage, self.CAGE_SETTINGS
+        yield "default_handler", self.mapper_input, self.MAPPER_INPUT_SETTINGS
+
     cage = GObject.Property(type=object)
-    default_handler = GObject.Property(type=object)
+    mapper_input = GObject.Property(type=object)
     
     def __init__(
         self,
@@ -90,22 +91,42 @@ class RootConfig(GObject.Object):
         self._settings = settings or Gio.Settings(schema_id=self.SETTINGS_SCHEMA_ID)
         self._legacy_file_manager = legacy_file_manager
         self.cage = CageConfig()
-        self.default_handler = DefaultHandlerConfig()
+        self.mapper_input = MapperInputConfig()
         self.load_from_settings()
 
         if migrate_legacy:
             self.migrate_legacy_file_config()
     
+    def bind_mapper_input(self) -> None:
+        """Enable live input settings only for a running mapper.
+
+        The management window also owns a RootConfig, but its preferences
+        dialog must be able to discard edits until the user confirms.
+        """
+        for binding in self.MAPPER_INPUT_SETTINGS:
+            self._settings.bind(
+                binding.settings_key, self.mapper_input,
+                binding.property_name, Gio.SettingsBindFlags.DEFAULT,
+            )
+
     def load_from_settings(self) -> None:
+        self._loaded_values: dict[str, Any] = {}
         for config_object, binding in self._iter_settings_bindings():
             value = self._get_setting_value(config_object, binding)
             config_object.set_property(binding.property_name, value)
-    
-    def save_to_settings(self) -> bool:
+            self._loaded_values[binding.settings_key] = value
+
+    def save_to_settings(self, *, changed_only: bool = False) -> bool:
         try:
             for config_object, binding in self._iter_settings_bindings():
                 value = config_object.get_property(binding.property_name)
+                # The emulator can change shared input defaults while the
+                # legacy dialog is open. Compare against the original edit
+                # baseline so confirming an unrelated change preserves them.
+                if changed_only and value == self._loaded_values[binding.settings_key]:
+                    continue
                 self._set_setting_value(binding, value)
+                self._loaded_values[binding.settings_key] = value
             return True
         except Exception as e:
             logger.error(f"Failed to save configuration: {e}")
@@ -140,8 +161,7 @@ class RootConfig(GObject.Object):
         return migrated
 
     def _iter_settings_bindings(self):
-        for group_name, bindings in self.SETTINGS_GROUPS:
-            config_object = getattr(self, group_name)
+        for _, config_object, bindings in self._settings_groups():
             for binding in bindings:
                 yield config_object, binding
 
@@ -187,12 +207,11 @@ class RootConfig(GObject.Object):
         current GSettings-backed model.
         """
         migrated = False
-        for group_name, bindings in self.SETTINGS_GROUPS:
+        for group_name, config_object, bindings in self._settings_groups():
             group_config = legacy_config.get(group_name)
             if not isinstance(group_config, dict):
                 continue
 
-            config_object = getattr(self, group_name)
             for binding in bindings:
                 if binding.property_name not in group_config:
                     continue

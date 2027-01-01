@@ -1,33 +1,87 @@
-"""
-平台相关功能模块
-提供不同平台的特定功能支持
-"""
+"""One relative pointer and one active recipient per mapping window."""
+
+from __future__ import annotations
+
+from typing import Protocol
 
 from waydroid_helper.util.log import logger
 
 from .base import PlatformBase
 
-def get_platform(widget):
-    """获取当前平台的实现"""
-    display = widget.get_display()
-    if display.__class__.__name__ == "GdkWaylandDisplay":
+
+def is_wayland(display) -> bool:
+    return display.__gtype__.name == "GdkWaylandDisplay"
+
+
+def is_x11(display) -> bool:
+    return display.__gtype__.name == "GdkX11Display"
+
+
+class PointerTarget(Protocol):
+    def on_relative_pointer_motion(self, dx: float, dy: float) -> None: ...
+    def on_pointer_unlocked(self) -> None: ...
+
+
+class WindowPointer:
+    """Attach the backend once. Moving between Aim and Fire keeps the same lock."""
+
+    def __init__(self, window) -> None:
+        self.window = window
+        self._backend: PlatformBase | None = None
+        self._owner: PointerTarget | None = None
+        window.connect("map", self._prepare)
+        window.connect("unrealize", self._release)
+
+    def _prepare(self, window):
+        if self._backend is not None:
+            return
         try:
-            from .wayland import WaylandPlatform
-            platform = getattr(widget, "_wayland_pointer_platform", None)
-            if platform is None:
-                platform = widget._wayland_pointer_platform = WaylandPlatform(widget)
-            return platform
-        except ImportError as e:
-            logger.error(f"Failed to load Wayland platform support: {e}")
-    else:
-        try:
-            from .x11 import X11Platform
-            return X11Platform(widget)
-        except ImportError as e:
-            logger.error(f"Failed to load X11 platform support: {e}")
+            if is_wayland(window.get_display()):
+                from .wayland import WaylandPlatform
 
-    logger.warning("No suitable platform implementation found")
-    return None
+                self._backend = WaylandPlatform(window, self)
+            elif is_x11(window.get_display()):
+                from .x11 import X11Platform
 
+                self._backend = X11Platform(window, self)
+        except ImportError:
+            logger.exception("Could not load host pointer support")
+        if self._backend:
+            self._backend.prepare()
 
-__all__ = ["PlatformBase", "get_platform"]
+    def _release(self, _window):
+        self.unlocked()
+        if self._backend is not None:
+            self._backend.cleanup()
+            self._backend = None
+
+    @property
+    def captured(self) -> bool:
+        return self._owner is not None
+
+    def acquire(self, target: PointerTarget) -> bool:
+        if self._owner is not None or not self._backend or not self._backend.lock_pointer():
+            return False
+        self._owner = target
+        self.window.pointer_capture_changed(True)
+        return True
+
+    def transfer(self, current: PointerTarget, target: PointerTarget) -> bool:
+        if self._owner is not current:
+            return False
+        self._owner = target
+        return True
+
+    def release(self, target: PointerTarget) -> None:
+        if self._owner is target and self._backend is not None:
+            self._owner = None
+            self._backend.unlock_pointer()
+            self.window.pointer_capture_changed(False)
+
+    def motion(self, dx: float, dy: float) -> None:
+        if self._owner is not None:
+            self._owner.on_relative_pointer_motion(dx, dy)
+
+    def unlocked(self) -> None:
+        if self._owner is not None:
+            self._owner.on_pointer_unlocked()

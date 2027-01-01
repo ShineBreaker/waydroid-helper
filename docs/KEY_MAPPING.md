@@ -1,155 +1,222 @@
-# Key mapping guide for Waydroid Helper
+# Key Mapping Guide for Waydroid Helper
 
 ## Overview
 
-The key mapping feature in Waydroid Helper maps physical keyboard keys and mouse buttons to touch events in Waydroid.
+The key mapping feature in Waydroid Helper allows you to create custom keyboard and mouse controls for Android applications running in Waydroid. This powerful system enables you to map physical keyboard keys and mouse buttons to touch screen interactions, making mobile games and apps more accessible on desktop systems.
 
-## Getting started
+## Getting Started
 
-### Opening the key mapping interface
+### Opening the Key Mapping Interface
 
 1. Launch Waydroid Helper
-2. Open the **Home** tab and click the Waydroid status row to open **Instance Details**
-3. In the **Key Mapper** section, click **Open**
-4. A transparent overlay window opens over your screen
+2. Navigate to the **Home** tab
+3. In the **Key Mapper** section, click the **Open** button
+4. A transparent overlay window will appear over your screen
 
-### Understanding the two modes
+### Understanding the Two Modes
 
-The key mapping overlay has two modes:
+The key mapping interface operates in two distinct modes:
 
-- **Edit mode** (default). Place, resize, and configure control widgets.
-- **Mapping mode**. Send mapped keyboard and mouse inputs to the game.
+- **Edit Mode** (Default): Used for placing, configuring, and editing control widgets
+- **Mapping Mode**: Used for actual gameplay with active key mappings
 
-Press `F1` to switch between Edit mode and Mapping mode. In Mapping mode, press `F12` to toggle widget visibility.
+By default, press `F1` to switch between Edit Mode and Mapping Mode.
 
-## Setting up key mappings
+### Change window shortcuts
 
-### Adding widgets
+In the embedded window, open **More → Device settings → Input → Window shortcuts**. Click a key next to an action and press a new shortcut. Changes take effect immediately. Press `Esc` to cancel or choose **Reset to defaults** to restore all window shortcuts.
+
+| Action | Default shortcut |
+| --- | --- |
+| Edit controls or finish editing | `F1` |
+| Show or hide control hints | `F12` |
+| Take a screenshot or toggle fullscreen | `F9`, `F11` |
+| Previous or next profile | `Ctrl+[`, `Ctrl+]` |
+| Open the volume panel or toggle mini mode | `Ctrl+0`, `Alt+G` |
+
+The transparent overlay shares the **Edit controls** and **Show control hints** settings. With XtMapper active, the embedded window handles only **Edit controls** and **Fullscreen**.
+
+While the caret blinks on a keycap, pressing a window shortcut shows which action uses it and keeps the previous binding. Try another key, or press `Esc` or click a blank area before using the shortcut to finish editing. To use `F1` for a control, first change the **Edit controls** shortcut.
+
+## Setting Up Key Mappings
+
+### Adding Widgets
 
 <img src="../assets/img/KEY_MAPPING/image-20250802234629279.png" alt="image-20250802234629279" style="zoom:67%;" />
 
-1. Enter Edit mode
-2. Right-click an empty area to open the widget menu
-3. Select a widget type
-4. Drag the widget to the target control in the game
-5. Drag the resize handles when the widget is selected to adjust its size
+1. **Ensure you're in Edit Mode** (this is the default when opening)
+2. **Right-click** on an empty area to open the widget selection panel
+3. **Select a widget type** from the menu
+4. **Position the widget** by dragging it to the desired location on your game interface
+5. **Resize if needed** by dragging the resize handles when the widget is selected
 
-### Configuring key bindings
+### Configuring Key Bindings
 
-1. Double-click a widget to enter key capture mode
-2. Press the key or mouse button you want to bind
-3. The widget displays the assigned key combination
+1. Double-click a binding in the transparent overlay, or click its keycap in the embedded window.
+2. Press one key, or hold a prefix key and press a trigger. For example, bind a regular attack to `J` and a stronger attack to `K+J`.
+3. Release all keys to accept the preview. A wheel notch commits immediately.
 
-#### Supported key types
+**In Edit Mode**, a two-key binding keeps the last two distinct presses. Hold `Ctrl`, `Shift` and `J` in that order to record `Shift+J`. A single-key field keeps only `J`. Releasing keys leaves the preview unchanged.
 
-- **Keyboard keys.** Letters, numbers, function keys, and modifiers (Ctrl, Alt, Shift).
-- **Mouse buttons.** Left, Right, and Middle.
-- **Key combinations.** Multiple keys pressed together, such as Ctrl+A or Alt+Tab.
+**In Mapping Mode**, pressing the trigger selects one action. Hold `K` and press `J` to start only the stronger attack. Releasing `K` first leaves the action active until you release `J`. Pressing `J` first starts the regular attack immediately. Pressing `K` later cannot change it. When several prefixes match, the most recently pressed key that has not triggered its own action wins. Releases and key repeats never select a new action.
 
-### Widget settings
+#### Supported bindings
 
-1. Select a widget in Edit mode
-2. Click the gear icon in the widget's bottom-right corner
-3. Adjust the widget parameters and click **OK**
+| Control | Binding |
+| --- | --- |
+| Single click, repeated click, swipe, macro, recorded action | One or two keys. The trigger can be a keyboard key, right, middle or side mouse button, or wheel direction |
+| Aim, skill casting, cancel casting | One or two keys, including a keyboard prefix plus a mouse button such as `Ctrl+RMB` |
+| Directional pad | One key per direction. Hold `W` and `D` together to move diagonally |
+| Scroll, pinch | Each direction takes a single key, a wheel direction, or a keyboard prefix plus a wheel direction. For example, use the wheel to scroll and `Ctrl+wheel` to zoom |
+| Fire, right click to walk | Choose the left or right button in Fire settings. Walking always uses the right button |
 
-## Using key mappings
+Prefixes are keyboard keys. New bindings treat the left and right versions of each of `Ctrl`, `Shift` and `Alt` as one key. Each modifier can stand alone or act as a prefix or trigger. You can bind `Ctrl+Shift` and `Shift+Ctrl` separately.
 
-### Activating mappings for gameplay
+Helper keeps prefix keys from reaching Android. If you bind `K+J`, you cannot also give `K` a standalone action. You can temporarily reuse a key while swapping two bindings. Before saving, resolve the conflicts marked in red, including any overlap between an existing profile and a new window shortcut.
 
-1. Press `F1` to switch to Mapping mode
-2. Position the game window behind the transparent overlay
-3. Use your configured keys to control the game
-4. Press `F1` anytime to return to Edit mode
+Combinations from older layouts still work in either order. If the first key has no action of its own, Android may also receive it. Recording a binding again sets its trigger order without changing the other bindings.
 
-## Available control widgets
+#### Unmapped input passthrough
 
-### 1. Single click
+With passthrough enabled in the embedded window, an empty profile sends keyboard, mouse and wheel input to Android through Wayland. Profiles with bindings use scrcpy for left clicks so the mouse and mapped controls can share a touch gesture. You can start dragging before or after pressing `W` and release either input independently. Mouse motion and scrolling stay on the same route until the last finger lifts. Recording temporarily uses scrcpy.
+
+With passthrough on or off, the Back and Forward mouse buttons send Android's Back and Forward key events. The app decides how to handle them. When a side button matches a binding, only the mapped action runs.
+
+### Advanced Widget Configuration
+
+Many widgets offer additional configurations through their setting panel:
+
+1. **Select a widget** in Edit Mode
+2. **Click the gear icon** in the widget's bottom-right corner
+3. Adjust parameters
+
+## Using Your Key Mappings
+
+### Activating Mappings for Gameplay
+
+1. **Switch to Mapping Mode** with the Edit controls shortcut (`F1` by default)
+2. **Position your game window** behind the transparent overlay
+3. **Use your configured keys** to control the game
+4. The overlay will show minimal visual indicators during gameplay
+
+### Tips for Effective Usage
+
+- Position widgets precisely over the corresponding game controls
+- Use the resize handles to match widget sizes with in-game elements
+- Switch back to Edit Mode anytime you need to make adjustments
+
+### Switching Key Map Profiles Mid-Game
+
+In the embedded window, you can switch directly to a saved profile while playing. For example, assign one shortcut to your on-foot controls and another to your driving controls. Each profile starts without a shortcut.
+
+1. Open the game and choose **More → Manage profiles**.
+2. Expand a saved profile and click **Set shortcut** next to **Switch to this profile**.
+3. Press a single key or a key with modifiers. Press `Esc` to cancel. Use **Clear shortcut** to remove the assignment.
+4. Close the dialog and press the shortcut in mapping mode. The window shows the name of the profile you switched to.
+
+Shortcuts apply to the current Android app and input type. If a window command, another profile or a control in any profile for that app and input type uses the shortcut, the dialog identifies the conflict. Renaming a profile preserves its shortcut. Copies, imports and exported layouts omit it.
+
+**Edit controls** still responds on key press. **Previous profile** and **Next profile** still cycle through the list.
+
+## Available Control Widgets
+
+### 1. Single Click
 
 ![image-20250802223254952](../assets/img/KEY_MAPPING/image-20250802223254952.png)
 
-Maps a key or mouse button to a single tap at a screen location. Pressing the key touches down, and releasing the key lifts the touch.
+Maps a key/mouse button to a single tap at a specific screen location. Triggered when the physical button is pressed, release when it is released
 
-- **Use case.** Menu buttons and basic taps.
-- **Configuration.** Position the widget over the target area and bind a key.
+- **Use Case**: Menu buttons, simple interactions
+- **Configuration**: Position the widget over the target area and assign a key
 
-### 2. Repeated click
+### 2. Repeated Click
 
 ![image-20250802225228249](../assets/img/KEY_MAPPING/image-20250802225228249.png)
 
-Simulates rapid taps at a fixed position.
+Automated rapid clicking
 
-- **Use case.** Auto-attack and rapid-fire actions.
-- **Operating methods.**
-  - **Long-press combo.** Taps continuously while the key is held, using **Number of clicks per second**.
-  - **Click after button.** Performs a fixed **Number of clicks** after the key is pressed.
+- **Use Case**: Auto-attack, rapid-fire actions
+- **Operating Modes**:
+  - **Long-press combo**: Continuous clicking while key is held
+  - **Click after button**: Fixed number of clicks after click
+- **Configuration**: Adjustable click rate and count
 
 ### 3. Aim
 
 ![image-20250802225148255](../assets/img/KEY_MAPPING/image-20250802225148255.png)
 
-Locks the mouse pointer and converts mouse movement into touch dragging for camera rotation in FPS games. Resize the rectangular box to match the in-game look area.
+It is commonly used in FPS games. Adding it to the game can drag the position of the viewing angle, and cooperate with the fire button to realize the use of the mouse to move the viewing angle and aim and shoot. After adding, please drag the rectangular box to adjust the effective range of the viewing angle rotation, which needs to correspond to the effective range that can trigger the operation viewing angle rotation in the game.
 
-- **Use case.** Camera rotation and aiming in FPS games.
-- **Configuration.** Adjust **Sensitivity** (1 to 100).
+- **Use Case**: Camera control and aiming
+- **Special Features**: 
+  - Works with Fire button for complete FPS control
+- **Configuration**: Sensitivity
 
-### 4. Fire
+### 4. **Attack/fire**
 
 ![image-20250802224603813](../assets/img/KEY_MAPPING/image-20250802224603813.png)
 
-Places a fire button for FPS games that activates while the Aim widget is active.
+Place Fire over the game's shoot button. Activate Aim and click the left mouse button to shoot. To use the right button, change **Mouse Button** in Fire settings.
 
-- **Use case.** Shooting in FPS games when paired with the Aim widget.
-- **Configuration.**
-  - **Mouse button.** Choose **Left Button** or **Right Button**.
-  - **Enable drag shot.** Let Fire take over pointer lock while firing so mouse movement drags the fire touch point.
-  - **Horizontal sensitivity** and **Vertical sensitivity.** Adjust drag-shot movement speed on each axis.
+With **Enable Drag Shot** turned on, hold the fire button and move the mouse to drag the firing contact. Release it to resume aiming.
 
-### 5. Directional pad
+### 5. Directional Pad (D-Pad)
 
 ![image-20250802225040921](../assets/img/KEY_MAPPING/image-20250802225040921.png)
 
-Maps four directional keys (default W, A, S, D) to an in-game movement joystick. Drag the dotted border so the blue circle matches the size of the in-game joystick.
+Drag and position it on the virtual d-pad to control movement direction. After adding the button, drag the dotted border to resize it. Make sure the blue frame of the d-pad button matches the size of the in-game  virtual d-pad.
 
-- **Use case.** Character movement.
-- **Default keys.** W (up), A (left), S (down), D (right).
-- **Configuration.**
-  - **Slide control.** Slides from the center of the pad toward the target direction.
-  - **Click control.** Taps the directional point directly.
+- **Use Case**: Character movement in games
+- **Default Keys**: W (up), A (left), S (down), D (right)
+- **Configuration**: 
+  - Operation Modes:
+    - **Slide control:** Simulates sliding from the center of the d-pad to trigger the movement
+    - **Click control** presses directly at the target position and lifts when you release the key. Changing direction lifts the touch before pressing at the new position.
 
-### 6. Skill casting
+
+
+### 6. Skill Casting
 
 ![image-20250802225814744](../assets/img/KEY_MAPPING/image-20250802225814744.png)
 
-Maps a skill button and aims the skill toward the mouse cursor using perspective projection. Resize the dotted frame to match the in-game skill joystick.
+Commonly used when using the characters' skills, click and cooperate with the mouse to release skills. Drag the dotted frame to resize the Skill Casting button to match the virtual skill button range.
 
-- **Use case.** Directional skills in MOBA and action games.
-- **Configuration.**
-  - **Casting radius.** Set the ground-circle radius in world space.
-  - **Camera tilt** and **Vertical FOV.** Match the game camera's tilt angle and field of view for perspective mapping.
-  - **Origin X** and **Origin Y.** Set the character's ground origin position on screen (0% to 100%).
-  - **Cast timing.** Choose **On Release** (cast when releasing the key), **Immediate** (cast right after moving to the target), or **Manual** (press once to aim, press again to cast).
-  - **Enable cancel button.** Create a **Cancel Casting** widget. Drag it over the in-game cancel area and hold its key while aiming to cancel a skill.
+- **Purpose**: Advanced skill targeting with mouse control
+- **Use Case**: MOBA games
+- **Configuration**
+  - **Casting radius:** Fine-tune according to the casting range
+  - **Casting timing**
+    - On Release:  press and hold the button, release the button to cast
+    - Immediate: press the button to cast immediately
+    - Manual: Click once to simulate holding down the casting button, then click the button again to cast
 
-### 7. Right click to walk
+  - **Cancel casting:** When enabled, a "cancel casting" button will be generated, drag the button to the cancel casting position. While casting a spell, hold down the cancel cast button to cancel the cast.
+
+
+
+
+### 7. Right Click to Walk
 
 ![image-20250802231156125](../assets/img/KEY_MAPPING/image-20250802231156125.png)
 
-Place this widget over the game's movement wheel. Hold and drag to steer, or click to walk toward the cursor position.
+Move it to the game's virtual joystick, use the mouse to control movement direction, and right-click on the screen to move to the specified location.
 
-- **Use case.** Movement in MOBA games.
-- **Default key.** Right mouse button.
+- **Use Case**: MOBA games
+- **Default Keys**:  Right  Mouse Button
 
-### 8. Macro
+### 8. Macro Button
 
-After adding a Macro widget, click the gear icon in its bottom-right corner to open the command editor.
+After adding a macro key, click the gear icon in its bottom-right corner to enter the settings interface.
 
-- Supports standard editing shortcuts such as Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z, and Ctrl+Y.
-- Write all commands in lowercase.
-- Clicking anywhere on the overlay while the settings panel is open inserts the clicked `x,y` coordinates into the editor.
+- Supports common keyboard shortcuts for editing operations, such as Ctrl+A (Select All), Ctrl+V (Paste), Ctrl+X (Cut), Ctrl+Z (Undo), Ctrl+Y (Redo), etc.
+- All commands must be in lowercase.
+- When you click on the screen, the coordinates of the click will be automatically inserted into the textarea.
 
-#### Trigger timing command
+#### Trigger Timing Comman
 
-`release_actions` separates press commands from release commands. Commands before `release_actions` run when the macro key is pressed, and commands after `release_actions` run when the macro key is released.
+**release_actions:** Each key operation has two states: **pressed (↓)** and **released (↑)**. A **holding state** can be achieved by combining these two states with proper commands.
+
+By default, when a macro key is executed, commands trigger immediately upon key press. If certain commands need to trigger upon key release, add the **release_actions** command before those commands.
 
 Example:
 
@@ -161,56 +228,67 @@ release_actions
 release 0,0
 ```
 
-#### Single click command
+#### Single click Command
 
-`click x1,y1 x2,y2...` taps one or more coordinates at the same time. You can pass `mouse` to use the current cursor position.
+**click x1,y1 x2,y2...:** Click on coordinate points. Supports single-location clicks or simultaneous multi-touch by clicking multiple locations at once. Supports coordinate variables such as `mouse`. 
+
+**Note:** For single click commands, the duration from press to release is fixed.
 
 Example:
 
 ```
-# Click coordinates (0,0), (1,1), and current mouse position
-# Wait 100ms, then click (2,2)
+# Simultaneously click coordinates (0,0), (1,1), and current mouse position
+## Wait 100ms, then click (2,2)
 click 0,0 1,1 mouse
 sleep 100
 click 2,2
 ```
 
-#### Hold, release, and toggle commands
+#### Hold and Release Commands
 
-- `press x1,y1 x2,y2...` holds one or more coordinates (`mouse` is supported).
-- `release x1,y1 x2,y2...` releases one or more held coordinates.
-- `switch x1,y1 x2,y2...` toggles between hold and release states at the given coordinates.
-- `key_press key1,key2...` triggers the press action of keys bound to other widgets.
-- `key_release key1,key2...` triggers the release action of keys bound to other widgets.
-- `key_switch key1,key2...` toggles the pressed and released state of keys bound to other widgets.
-- `toggle_group group1 | group2` alternates between two command groups on each trigger (use `;` to separate commands inside a group).
-- `release_all` releases all currently pressed keys and active macro commands.
+**press x1,y1 x2,y2...:** Press and hold coordinate points. Supports holding a single position or multiple positions simultaneously.
+
+**release x1,y1 x2,y2...:** Release the hold state of coordinate points. Supports releasing one or multiple positions.
+
+**switch x1,y1 x2,y2...:** Toggle between [Hold] and [Release] states for specified coordinate points.
+
+All three commands above support coordinate variables such as `mouse`.
 
 Examples:
 
 ```
-# Hold (0,0) and (1,1), then release when the macro key is released
+# Press and hold (0,0) and (1,1) simultaneously, then release when macro key is released
 press 0,0 1,1
 release_actions
 release 0,0 1,1
 
-# Toggle touch state at (0,0) on each press
+# Toggle (0,0) touch state - switches state each time the macro key is pressed
 switch 0,0
 ```
 
+**key_press a:** Simulate pressing a keyboard key.
+
+**key_release a:** Simulate releasing a keyboard key.
+
+**key_switch a:** Toggle the pressed/released state of a keyboard key.
+
+The above three commands can call other keys nested within them (these keys must already be bound to widgets). Macro keys can also call other macro keys.
+
+Examples:
+
 ```
-# Trigger widget bound to [A] while held, release when macro key is released
+# Simulate pressing [A] when macro key is held, release [A] when macro key is released
 key_press a
 release_actions
 key_release a
 
-# Toggle [A] key state on each press
+# Toggle [A] key state with each macro key press
 key_switch a
 ```
 
-#### Wait command
+#### Wait Command
 
-`sleep duration` pauses macro execution for `duration` milliseconds.
+**sleep duration:** Waits for a specified period of time before continuing execution.
 
 Example:
 
@@ -221,23 +299,30 @@ sleep 1000
 click 1,1
 ```
 
-#### Aim mode commands
+#### Aim Command
 
-`enter_staring` and `exit_staring` enter or exit Aim pointer-lock mode. For example, holding a key can unlock the cursor and releasing it can re-lock the cursor:
+Achieves a Genshin Impact PC-like effect where holding a key unlocks the mouse cursor, and releasing the key returns to locked mouse mode.
+
+Example:
 
 ```
 exit_staring
 release_actions
-sleep 50
+sleep 50  
 enter_staring
 ```
 
-#### Directional pad radius commands
+#### D-pad Radius Toggle
 
-- `swipehold_radius x` scales the directional pad slide radius to `x` times its size, which can switch between walking and running speeds.
-- `swipehold_radius_switch x` toggles the directional pad radius between `x` and `1`.
+Allows real-time switching of d-pad radius. In games like Sky: Children of the Light and Farlight 84, this enables toggling between walk/run speeds.
 
-Examples:
+**swipehold_radius x:** Adjusts the d-pad radius to x times its original size.
+
+**swipehold_radius_switch x:** Toggles the d-pad radius between x times the original size and 1x (normal size).
+
+
+
+Example:
 
 ```
 # Walk when pressed, run when released
@@ -247,6 +332,7 @@ swipehold_radius 1
 ```
 
 ```
-# Toggle between walking and running on each press
+# Toggle between walking and running with each press
 swipehold_radius_switch 0.5
 ```
+

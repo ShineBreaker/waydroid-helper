@@ -12,9 +12,11 @@ import gi
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk
 
+from waydroid_helper.controller.platform import is_wayland
 from waydroid_helper.models import PropertyModel
 from waydroid_helper.sdk import ConfigManager, PropertyManager
 from waydroid_helper.controller.app.emulator_preferences import add_spin, add_switch
+from waydroid_helper.ui.popovers import choice_factory
 from waydroid_helper.util.adb_helper import device_command
 from waydroid_helper.util.log import logger
 
@@ -57,7 +59,7 @@ def _gpu_preferences(node: Path) -> dict[str, str]:
 
 def prepare_embedded_display(display, repository):
     """Use the GPU selected in Helper for DMA-BUF import and rendering."""
-    if display.__gtype__.name != "GdkWaylandDisplay":
+    if not is_wayland(display):
         return
     try:
         node = _configured_render_node(repository)
@@ -254,6 +256,7 @@ class DisplaySettingsPage(Adw.Bin):
             title=_("Resolution"),
             use_subtitle=True,
             model=Gtk.StringList.new(labels),
+            list_factory=choice_factory(),
         )
         display.add(self.combo)
         initial = self.saved_mode

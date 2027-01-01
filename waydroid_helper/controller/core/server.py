@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from waydroid_helper.controller.android.input import AMotionEventAction as Motion, AMotionEventButtons
 from waydroid_helper.controller.core.control_msg import (
-    ControlMsg, InjectScrollEventMsg, InjectTouchEventMsg, PointerId,
+    MOUSE_CONTACT_BUTTONS, ControlMsg, InjectScrollEventMsg, InjectTouchEventMsg, PointerId,
     TouchDownGroup, TouchMoveFrame,
 )
 from waydroid_helper.controller.core.event_bus import Event, EventBus, EventType
@@ -79,8 +79,10 @@ class Server:
         self._display_epoch = b""
         self._mapping_available = False
         self._touch_ids: set[int] = set()
+        self.confirm_touch_end = False
+        self._pending_touch_ends = 0
         self._sequence = 0
-        self._replies: dict[int, tuple[int, asyncio.TimerHandle, Callable[[bool], None]]] = {}
+        self._replies: dict[int, tuple[int, asyncio.Task[None], Callable[[bool], None]]] = {}
         self._last_reset: asyncio.Future[bool] | None = None
 
     async def listen(self, scid: str) -> int:
@@ -96,6 +98,10 @@ class Server:
 
     def input_available(self) -> bool:
         return self._connected and self._mapping_available
+
+    @property
+    def has_touches(self) -> bool:
+        return bool(self._touch_ids or self._pending_touch_ends)
 
     def is_only_touch(self, pointer_id: int) -> bool:
         return len(self._touch_ids) == 1 and pointer_id in self._touch_ids
@@ -139,6 +145,7 @@ class Server:
             self._connected = False
             self._mapping_available = False
             self._touch_ids.clear()
+            self._cancel_barriers()
             for sequence in tuple(self._replies):
                 self._complete_reply(sequence, False)
             self._clear_queue()
@@ -177,7 +184,7 @@ class Server:
 
             now = loop.time()
             self.peak_age = max(self.peak_age, now - self.queue[0].queued_at)
-            batch = []
+            batch: list[bytes] = []
             size = 0
             while self.queue and len(batch) < BATCH_ITEMS:
                 item = self.queue[0]
@@ -255,11 +262,18 @@ class Server:
         entry = self._replies.pop(sequence, None)
         if entry is not None:
             _, timer, callback = entry
-            timer.cancel()
+            if timer is not asyncio.current_task():
+                timer.cancel()
             try:
                 callback(ok)
             except Exception:
                 logger.exception("Control reply callback failed")
+
+    async def _expire_reply(self, sequence: int):
+        # Resume alongside the stream reader after a slow GTK frame. A direct
+        # timer callback can fire before the reader processes a buffered reply.
+        await asyncio.sleep(REPLY_TIMEOUT)
+        self._complete_reply(sequence, False)
 
     def _request(self, kind: int, callback: Callable[[bool], None]) -> bool:
         loop = asyncio.get_running_loop()
@@ -268,11 +282,12 @@ class Server:
         payload = struct.pack(">BQ", kind, sequence)
         if not self._enqueue(PendingControl(payload, len(payload), loop.time())):
             return False
-        timer = loop.call_later(REPLY_TIMEOUT, self._complete_reply, sequence, False)
+        timer = loop.create_task(self._expire_reply(sequence))
         self._replies[sequence] = (kind, timer, callback)
         return True
 
     def _cancel_barriers(self):
+        self._pending_touch_ends = 0
         for sequence, (kind, timer, _) in tuple(self._replies.items()):
             if kind == BARRIER:
                 timer.cancel()
@@ -289,8 +304,12 @@ class Server:
 
         def completed(ok: bool):
             result.set_result(ok)
-            if not ok and self._last_reset is result and self._connected:
+            if self._last_reset is not result or not self._connected:
+                return
+            if not ok:
                 self._abort("Android input reset failed")
+            elif self.confirm_touch_end and not self.has_touches:
+                self.event_bus.emit(Event(EventType.CONTROL_TOUCH_IDLE, self, None))
 
         if not self._request(RESET_INPUT, completed):
             completed(False)
@@ -364,18 +383,26 @@ class Server:
 
         return self._request(BARRIER, completed)
 
+    def _touch_end_confirmed(self):
+        self._pending_touch_ends -= 1
+        if not self.has_touches:
+            self.event_bus.emit(Event(EventType.CONTROL_TOUCH_IDLE, self, None))
+
     def send_msg(self, event: Event[ControlMsg]):
         if not self.input_available():
             return
         msg = event.data
         epoch = self._display_epoch
         now = asyncio.get_running_loop().time()
+        last_up = False
         if isinstance(msg, InjectTouchEventMsg):
+            touching = bool(self._touch_ids)
             if not self._admit_touch(msg):
                 return
             if event.replaceable and msg.action in (Motion.MOVE, Motion.HOVER_MOVE):
                 self._enqueue_sample(msg, now)
                 return
+            last_up = touching and not self._touch_ids
             data = msg.pack() + epoch
         elif isinstance(msg, TouchDownGroup):
             ids = {touch.pointer_id for touch in msg.touches}
@@ -391,14 +418,22 @@ class Server:
             data = msg.pack() + epoch
         else:
             data = msg.pack()
-        self._enqueue(PendingControl(data, len(data), now))
+        if self._enqueue(PendingControl(data, len(data), now)) and last_up and self.confirm_touch_end:
+            # Wayland can deliver hover before the queued UP reaches Android.
+            # Only the return to native input waits for this acknowledgement.
+            if self.schedule_after_barrier(self._touch_end_confirmed):
+                self._pending_touch_ends += 1
 
     def _admit_touch(self, msg: InjectTouchEventMsg) -> bool:
         id = msg.pointer_id
-        if id == PointerId.MOUSE and id not in self._touch_ids and (
-            msg.action != Motion.DOWN or msg.buttons != AMotionEventButtons.PRIMARY
-        ):
-            return True
+        if id == PointerId.MOUSE:
+            contacts = msg.buttons & MOUSE_CONTACT_BUTTONS
+            if id not in self._touch_ids and (
+                msg.action != Motion.DOWN or contacts != AMotionEventButtons.PRIMARY
+            ):
+                return True
+            if msg.action == Motion.UP and contacts:
+                return True
         if msg.action == Motion.CANCEL:
             self._touch_ids.clear()
         elif msg.action == Motion.DOWN and id not in self._touch_ids:
@@ -407,6 +442,6 @@ class Server:
             self._touch_ids.add(id)
         elif id not in self._touch_ids:
             return False
-        elif msg.action == Motion.UP and (id != PointerId.MOUSE or msg.buttons == 0):
+        elif msg.action == Motion.UP:
             self._touch_ids.discard(id)
         return True

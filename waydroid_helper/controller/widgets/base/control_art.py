@@ -88,7 +88,7 @@ def guide(cr, points):
 
 
 # The editor draws on a dimmed guest surface. Hints are composited on the
-# undimmed surface and the user's F12/opacity settings apply to the result.
+# undimmed surface using the user's visibility and opacity settings.
 BODY = (0.12, 0.14, 0.19, 0.78)
 OUTLINE = (0.82, 0.85, 0.9, 0.32)
 HINT = (0.12, 0.13, 0.16, 0.58)
@@ -204,3 +204,27 @@ def mouse(cr, x, y, radius, right):
     cr.rectangle(x + 1 if right else x - w / 2 + 1, y - h / 2 + 1, w / 2 - 2, h / 2 - 2)
     cr.fill()
     cr.restore()
+
+
+def direction_pad(cr, x, y, radius):
+    disc(cr, x, y, radius, BODY, OUTLINE)
+    cross_pad(cr, x, y, radius * .84)
+    compass(cr, x, y, radius * .22)
+
+
+def mouse_walk(cr, x, y, r):
+    disc(cr, x, y, r, BODY, OUTLINE)
+    disc(cr, x, y, r * .76, (.08, .09, .12, .52), OUTLINE, 1)
+    compass(cr, x, y, r * .57)
+    mouse(cr, x, y, min(15, r * .28), True)
+
+
+def path_keycap(cr, x, y):
+    rounded(cr, x - 18, y - 14, 36, 28, 14)
+    cr.set_source_rgba(0.16, 0.19, 0.25, 0.86)
+    cr.fill()
+    cr.set_line_width(2)
+    cr.set_source_rgba(0.10, 0.68, 0.94, 0.88)
+    cr.move_to(x - 8, y + 9)
+    cr.curve_to(x - 2, y + 9, x + 1, y + 5, x + 7, y + 5)
+    cr.stroke()

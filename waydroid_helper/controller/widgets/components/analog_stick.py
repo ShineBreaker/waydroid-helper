@@ -6,42 +6,31 @@ from gettext import gettext as _, pgettext
 
 from gi.repository import GLib
 
+from waydroid_helper.controller.widgets.spec import SPECS
 from waydroid_helper.controller.android.input import AMotionEventAction as Motion
 from waydroid_helper.controller.core.camera_pan import (
-    CameraPanSession,
     CameraPanState,
 )
-from waydroid_helper.controller.core.control_msg import InjectTouchEventMsg
-from waydroid_helper.controller.core.event_bus import Event, EventType
+from waydroid_helper.controller.core.event_bus import EventType
 from waydroid_helper.controller.widgets.base import control_art as art
-from waydroid_helper.controller.widgets.base.pan_anchor import PanAnchorMixin
-from waydroid_helper.controller.widgets.base.touch_control import TouchControl
+from waydroid_helper.controller.widgets.base.pan_control import PanControl
 from waydroid_helper.controller.widgets.config import (
     create_dropdown_config,
     create_slider_config,
     create_switch_config,
 )
-from waydroid_helper.controller.widgets.decorators import Resizable
-from waydroid_helper.controller.widgets.decorators.resize_geometry import ResizeStrategy
+from waydroid_helper.controller.core.types import ResizeStrategy
 
 
-def _stick_resize_strategy(stick):
-    if stick.get_config_value("action") == "move":
-        return ResizeStrategy.CENTER
-    return ResizeStrategy.NORMAL
-
-
-@Resizable(resize_strategy=_stick_resize_strategy)
-class AnalogStick(PanAnchorMixin, TouchControl):
+class AnalogStick(PanControl):
+    PAN_INTERVAL_S = 0.016
+    SPEC = SPECS["analogstick"]
     CENTER_MAPPING_HINT = True
     MAPPING_MODE_WIDTH = MAPPING_MODE_HEIGHT = 54
-    EMBEDDED_ONLY = True
     DEFAULT_STICK = "left"
     DEFAULT_ACTION = "move"
     LOOK_KNOB_RADIUS = 24
     LOOK_MIN_SIZE = 80
-    # PyGObject registers virtual methods from the concrete class dictionary.
-    do_contains = PanAnchorMixin.contains_pan_anchor
     ANCHOR_RADIUS = LOOK_KNOB_RADIUS
     WIDGET_NAME = _("Left stick")
     PLACED_HINT = _(
@@ -50,6 +39,9 @@ class AnalogStick(PanAnchorMixin, TouchControl):
     WIDGET_DESCRIPTION = _(
         "Place on a movement wheel or camera area and choose the physical stick."
     )
+
+    def resize_strategy(self):
+        return ResizeStrategy.NORMAL if self._is_look_mode() else ResizeStrategy.CENTER
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -95,21 +87,10 @@ class AnalogStick(PanAnchorMixin, TouchControl):
                 sensitive=self.DEFAULT_ACTION == "look",
             )
         )
-        self._setup_pan_anchor()
         self.device = None
         self.vector = (0.0, 0.0)
         self.timer = 0
         self._pan_followup_timer = 0
-        self._pan_session = CameraPanSession(
-            emit_down=self._emit_pan_down,
-            emit_move=self._emit_pan_move,
-            emit_up=self._emit_pan_up,
-            release_local_pointer=self._release_pan_pointer,
-            on_reset_up_sent=self._schedule_reset_after_up_flush,
-            batch_interval_s=0.016,
-            reset_delay_ms=0.0,
-            recenter=True,
-        )
         self.add_config_change_callback("action", self._on_pan_config_changed)
         self.add_config_change_callback("recenter", self._on_pan_config_changed)
         self.add_config_change_callback("reset_delay_ms", self._on_pan_config_changed)
@@ -219,49 +200,6 @@ class AnalogStick(PanAnchorMixin, TouchControl):
         )
         art.ring(cr, x, y, self._radius(width, height), self.is_selected)
 
-    def _emit_pan_down(self, px, py, dev_w, dev_h):
-        owner = (self, 0)
-        pointer = self.pointer_id_manager.get_allocated_id(owner)
-        if pointer is not None:
-            return False
-        pointer = self.pointer_id_manager.allocate(owner)
-        if pointer is None:
-            return False
-        message = InjectTouchEventMsg(
-            Motion.DOWN, pointer, (px, py, dev_w, dev_h), (dev_w, dev_h), 1.0, 0, 1
-        )
-        self.contacts[0] = (px, py)
-        self.event_bus.emit(Event(EventType.CONTROL_MSG, self, message))
-        return True
-
-    def _emit_pan_move(self, px, py, dev_w, dev_h):
-        owner = (self, 0)
-        pointer = self.pointer_id_manager.get_allocated_id(owner)
-        if pointer is None:
-            return False
-        message = InjectTouchEventMsg(
-            Motion.MOVE, pointer, (px, py, dev_w, dev_h), (dev_w, dev_h), 1.0, 0, 1
-        )
-        self.contacts[0] = (px, py)
-        self.event_bus.emit(Event(EventType.CONTROL_MSG, self, message))
-        return True
-
-    def _emit_pan_up(self, px, py, dev_w, dev_h):
-        owner = (self, 0)
-        pointer = self.pointer_id_manager.get_allocated_id(owner)
-        self.contacts.pop(0, None)
-        if pointer is None:
-            return
-        message = InjectTouchEventMsg(
-            Motion.UP, pointer, (px, py, dev_w, dev_h), (dev_w, dev_h), 0.0, 0, 0
-        )
-        self.pointer_id_manager.release(owner)
-        self.event_bus.emit(Event(EventType.CONTROL_MSG, self, message))
-
-    def _release_pan_pointer(self):
-        self.contacts.pop(0, None)
-        self.pointer_id_manager.release((self, 0))
-
     def _cancel_pan_followup(self):
         if self._pan_followup_timer:
             GLib.source_remove(self._pan_followup_timer)
@@ -282,20 +220,6 @@ class AnalogStick(PanAnchorMixin, TouchControl):
             if result.needs_followup and result.followup_delay_s is not None:
                 self._schedule_pan_followup(result.followup_delay_s)
         return GLib.SOURCE_REMOVE
-
-    def _schedule_reset_after_up_flush(self, generation):
-        scheduler = self.runtime_context.schedule_after_control_barrier
-        if scheduler is None:
-            return False
-
-        def on_flushed():
-            if self._pan_session.state != CameraPanState.RESET_WAIT:
-                return
-            delay_s = self._pan_session.notify_up_flushed(generation, time.monotonic())
-            if delay_s is not None:
-                self._schedule_pan_followup(delay_s)
-
-        return bool(scheduler(on_flushed))
 
     def _on_control_disconnected(self, _event):
         if self.timer:
@@ -374,6 +298,7 @@ class AnalogStick(PanAnchorMixin, TouchControl):
 
 
 class RightStick(AnalogStick):
+    SPEC = SPECS["rightstick"]
     WIDGET_NAME = _("Right stick")
     PLACED_HINT = _(
         "Place the right stick where you swipe to turn the camera"

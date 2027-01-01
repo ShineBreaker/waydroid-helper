@@ -10,6 +10,7 @@ Waydroid Helper is a PyGObject application for configuring Waydroid, managing ke
 - **Key mapper.** Keyboard and mouse mapping for Android apps and games:
   - Control widgets for buttons, directional pad, aim, fire, skill casting, and macros
   - Custom key bindings and savable layouts
+  - Switch profiles mid-game with custom keyboard shortcuts
   - See the [Key mapping guide](docs/KEY_MAPPING.md) for instructions
 - Install extensions for Waydroid
   - [Magisk](https://github.com/topjohnwu/Magisk)
@@ -115,7 +116,7 @@ meson setup --prefix /usr build
 sudo ninja -C build install
 ```
 
-Both Meson options, `embedded_window` and `gamepad`, default to `auto`. Pass `-Dembedded_window=enabled` or `-Dgamepad=enabled` to require a feature, or `disabled` to omit it (see [Experimental Casilda Window](#experimental-casilda-window)).
+Both Meson options, `embedded_window` and `gamepad`, default to `auto`. Pass `-Dembedded_window=enabled` or `-Dgamepad=enabled` to require a feature, or `disabled` to omit it (see [Embedded Casilda Window](#embedded-casilda-window)).
 
 To rebuild an existing installation:
 
@@ -125,9 +126,9 @@ meson compile -C build
 sudo meson install -C build --no-rebuild
 ```
 
-## Experimental Casilda Window
+## Embedded Casilda Window
 
-Choose **Try embedded window** in the instance's **Key Mapper** group to use Android and its key mappings in the same window. You can also run `waydroid-helper --emulator`. If the default session is already running, the window asks before restarting it. Closing the window stops the session it started.
+In the instance’s **Key Mapper** group, click **Open** next to **Key Mapping Window** to use Android and its key mappings in the same window. You can also run `waydroid-helper --emulator`. If the default session is already running, the window asks before restarting it. Closing the window stops the session it started.
 
 The embedded window uses a pinned revision of [Waydroid Helper’s Casilda fork](https://github.com/waydroid-helper/casilda), based on [upstream Casilda](https://gitlab.gnome.org/jpu/casilda) 1.6.0.
 
@@ -206,5 +207,4 @@ sudo waydroid upgrade -o
 ## Credits
 
 Thanks to the [scrcpy](https://github.com/Genymobile/scrcpy) project. Waydroid Helper uses `scrcpy-server` to inject input events for key mapping.
-
 
